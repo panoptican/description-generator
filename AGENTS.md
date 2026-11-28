@@ -114,4 +114,4 @@ Then validate by:
 - **Deploys by:** the plugin: the maintainer publishes it to Figma Community by hand from a build of `main`; agents do not publish it. The generation Worker (`worker/`): Workers Builds on push to `main` (root `/`, no build command, deploy command `npm run worker:deploy`), connected on 2026-11-20, so a merged Worker change goes live without a manual deploy. Settings are in `worker/README.md`.
 - **Merge:** merge commits.
 - **Check live:** `curl -i https://description-generator.spidleweb.workers.dev/usage` returns `405` ("Use POST.") when the Worker is live; Cloudflare error 1042 means it is not deployed. `npx wrangler deployments list --config worker/wrangler.jsonc` shows the current deployment and its source.
-- **Checks:** `npm test && npm run build`, then the manual Figma pass under Testing. No CI runs them.
+- **Checks:** `npm test && npm run build`, then the manual Figma pass under Testing. CI (`.github/workflows/checks.yml`) runs the first two on Node 24 for pull requests and pushes to `main`.
