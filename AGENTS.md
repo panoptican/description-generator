@@ -99,10 +99,6 @@ Then validate by:
 - Preserve screenshots and screen recordings from plugin development and QA under `logs/process-archive/YYYY-MM-DD/`. Copy temporary captures there during the same session, before cleanup; keep originals unchanged.
 - Record each capture's source path, timestamp, session ID, and prompt/turn reference when available. Label live Figma captures, browser QA fixtures, demo frames, and generated artwork distinctly. The archive is local and is not automatically published.
 
-## Autonomous loop
-
-`./scripts/ralph-loop.sh [iterations]` runs the Ralph Wiggum loop, which picks the highest-priority incomplete spec in `specs/`. The optional local constitution is `.specify/memory/constitution.md`. It runs `claude -p` under the project's normal permission settings (it does not skip permission prompts) and commits each finished spec locally; it never pushes, so review and push the results yourself. `./scripts/ralph-loop-codex.sh` does the same with `codex exec` under Codex's normal approval and sandbox settings.
-
 ## Commits and pull requests
 
 - Concise, imperative commit summaries (for example "Add collapsible page rows"), one focused change each.
