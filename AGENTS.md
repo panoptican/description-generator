@@ -99,10 +99,6 @@ Then validate by:
 - Preserve screenshots and screen recordings from plugin development and QA under `logs/process-archive/YYYY-MM-DD/`. Copy temporary captures there during the same session, before cleanup; keep originals unchanged.
 - Record each capture's source path, timestamp, session ID, and prompt/turn reference when available. Label live Figma captures, browser QA fixtures, demo frames, and generated artwork distinctly. The archive is local and is not automatically published.
 
-## Autonomous loop
-
-`./scripts/ralph-loop.sh [iterations]` runs the Ralph Wiggum loop, which picks the highest-priority incomplete spec in `specs/`. The optional local constitution is `.specify/memory/constitution.md`. It runs `claude -p` under the project's normal permission settings (it does not skip permission prompts) and commits each finished spec locally; it never pushes, so review and push the results yourself. `./scripts/ralph-loop-codex.sh` does the same with `codex exec` under Codex's normal approval and sandbox settings.
-
 ## Commits and pull requests
 
 - Concise, imperative commit summaries (for example "Add collapsible page rows"), one focused change each.
@@ -118,4 +114,4 @@ Then validate by:
 - **Deploys by:** the plugin: the maintainer publishes it to Figma Community by hand from a build of `main`; agents do not publish it. The generation Worker (`worker/`): Workers Builds on push to `main` (root `/`, no build command, deploy command `npm run worker:deploy`), connected on 2026-11-20, so a merged Worker change goes live without a manual deploy. Settings are in `worker/README.md`.
 - **Merge:** merge commits.
 - **Check live:** `curl -i https://description-generator.spidleweb.workers.dev/usage` returns `405` ("Use POST.") when the Worker is live; Cloudflare error 1042 means it is not deployed. `npx wrangler deployments list --config worker/wrangler.jsonc` shows the current deployment and its source.
-- **Checks:** `npm test && npm run build`, then the manual Figma pass under Testing. No CI runs them.
+- **Checks:** `npm test && npm run build`, then the manual Figma pass under Testing. CI (`.github/workflows/checks.yml`) runs the first two on Node 24 for pull requests and pushes to `main`.
