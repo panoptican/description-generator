@@ -29,7 +29,12 @@ type SettingsTab = 'Preferences' | 'Prompts'
 
 const TEXTAREA_STYLE = {
   width: '100%',
-  minHeight: '96px',
+  // A prompt longer than the box is clipped at the padding box, and its text
+  // starts one padding-top down, so whole rows show only when
+  // height - border - padding-top is a multiple of the line-height: here
+  // 2 + 8 + 5 rows of the 16px line-height the UI base stylesheet sets.
+  // At 96px the sixth row was cut through the middle.
+  minHeight: '90px',
   padding: '8px',
   fontFamily: 'monospace',
   fontSize: '11px',
