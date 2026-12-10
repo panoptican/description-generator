@@ -2,7 +2,7 @@
 
 Edit Figma component descriptions in one place, or use AI to write a first pass. Works with standalone components, component sets, and variants across a page or an entire file. No account or API key is needed.
 
-The service includes 1,000 lifetime credits per free Figma user. Text-only requests use 1 credit; requests with an image use 2. Pro is $10/month or $96/year and includes 10,000 descriptions per UTC calendar month; the default seven-day trial counts as Pro.
+The free plan includes 1,000 lifetime credits per Figma user. Text-only requests use 1 credit and requests with an image use 2. The planned Pro subscription is $5/month or $48/year for 5,000 descriptions per UTC calendar month. The default seven-day trial uses the same allowance.
 
 ## What it does
 

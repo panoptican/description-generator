@@ -12,7 +12,7 @@ function deferred<T>() {
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 const input = { componentName: 'Button', componentType: 'COMPONENT', properties: [] }
-const usage = (plan: 'free' | 'pro', used = 0): Usage => ({ plan, used, limit: plan === 'free' ? 1000 : 10000, period: plan === 'pro' ? '2026-09' : null, resetsAt: null })
+const usage = (plan: 'free' | 'pro', used = 0): Usage => ({ plan, used, limit: plan === 'free' ? 1000 : 5000, period: plan === 'pro' ? '2026-09' : null, resetsAt: null })
 
 function setup() {
   let state: UsageState = { status: 'loading' }

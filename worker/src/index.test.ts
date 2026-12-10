@@ -148,6 +148,25 @@ describe('generation service', () => {
     const text = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:almost-full:free' }), env)
     expect(text.status).toBe(200)
     expect(await text.json()).toMatchObject({ usage: { used: 1000 } })
+    const exhausted = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:almost-full:free' }), { ...env, PRO_MONTHLY_LIMIT: '6000' })
+    expect(await exhausted.json()).toMatchObject({ code: 'quota_exceeded', error: expect.stringContaining('6,000 descriptions a month') })
+  })
+
+  it('allows the 5,000th Pro description and blocks the next before calling Gemini', async () => {
+    const fetch = vi.fn().mockResolvedValue(geminiResponse({ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }))
+    vi.stubGlobal('fetch', fetch)
+    const paymentToken = 'dev:last-description:pro'
+    const usage = await worker.fetch(new Request('https://service.test/usage', { method: 'POST', body: JSON.stringify({ paymentToken }) }), env)
+    const { usage: { period } } = await usage.json()
+    await env.DB.prepare('UPDATE users SET period = ?1, period_count = 4999 WHERE user_id = ?2').bind(period, 'last-description').run()
+
+    const last = await worker.fetch(post({ prompt: 'Describe', paymentToken, imageBase64: 'aGVsbG8=' }), env)
+    expect(last.status).toBe(200)
+    expect(await last.json()).toMatchObject({ usage: { plan: 'pro', used: 5000, limit: 5000 } })
+    const blocked = await worker.fetch(post({ prompt: 'Describe', paymentToken }), env)
+    expect(blocked.status).toBe(402)
+    expect(await blocked.json()).toMatchObject({ code: 'quota_exceeded', usage: { used: 5000, limit: 5000 } })
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it('applies the per-IP rate limit before parsing', async () => {

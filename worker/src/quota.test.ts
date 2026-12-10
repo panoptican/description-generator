@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { getUsage, release, reserve } from './quota'
 import { createTestDatabase } from './testing/sqliteD1'
 
-const limits = { freeLifetimeLimit: 1_000, proMonthlyLimit: 10_000 }
+const limits = { freeLifetimeLimit: 1_000, proMonthlyLimit: 5_000 }
 const now = Date.parse('2026-09-09T12:00:00.000Z')
 
 async function seed(db: ReturnType<typeof createTestDatabase>, userId: string, plan: 'free' | 'pro', values: Partial<{ lifetime_count: number; period: string; period_count: number; free_limit_override: number | null; pro_limit_override: number | null }> = {}) {
@@ -37,7 +37,7 @@ describe('quota', () => {
   it('keeps Pro image requests at one monthly description', async () => {
     const db = createTestDatabase()
     await seed(db, 'pro-image', 'pro')
-    expect((await reserve(db, 'pro-image', 'pro', limits, now, true)).usage).toMatchObject({ used: 1, limit: 10_000 })
+    expect((await reserve(db, 'pro-image', 'pro', limits, now, true)).usage).toMatchObject({ used: 1, limit: 5_000 })
     expect((await getUsage(db, 'pro-image', 'free', limits, now)).used).toBe(1)
   })
 
@@ -45,7 +45,7 @@ describe('quota', () => {
     const db = createTestDatabase()
     await seed(db, 'pro', 'pro', { period: '2026-08', period_count: 10_000, lifetime_count: 10_000 })
     const result = await reserve(db, 'pro', 'pro', limits, now)
-    expect(result).toMatchObject({ ok: true, usage: { plan: 'pro', used: 1, period: '2026-09', limit: 10_000 } })
+    expect(result).toMatchObject({ ok: true, usage: { plan: 'pro', used: 1, period: '2026-09', limit: 5_000 } })
   })
 
   it('uses manual overrides and releases a failed reservation', async () => {
