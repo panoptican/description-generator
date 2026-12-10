@@ -34,19 +34,8 @@ Design tools
 
 ## Support
 
-https://github.com/panoptican/figma-description-generator/issues
-
-Repository: https://github.com/panoptican/figma-description-generator
+[Report an issue](https://github.com/panoptican/description-generator/issues) · [GitHub repository](https://github.com/panoptican/description-generator)
 
 ## Privacy policy
 
-Revised September 9, 2026 for the publisher-managed service; pending publisher approval: [Privacy policy](https://github.com/panoptican/figma-description-generator/blob/main/PRIVACY.md). Verify the public link after pushing before adding it to the Community form.
-
-## Submission notes
-
-- Figma review feedback (September 2026): remove the BYOK requirement and switch to a publisher-managed AI flow, then resubmit. Confirmed by Figma that the plugin is approvable after that change.
-- Upload `release/assets/icon.png` as the plugin icon.
-- Upload [the plugin cover](assets/plugin-carousel/01-cover.png) first, followed by the three feature images and the [22-second silent walkthrough](assets/plugin-carousel/05-walkthrough.mp4) in [carousel order](assets/plugin-carousel/README.md).
-- Publish the approved privacy policy and verify its URL and the support URL while signed out.
-- Complete the current Community form's service and privacy disclosures: the plugin contacts one publisher-operated host, which contacts Google's Gemini API.
-- Run [`qa-checklist.md`](qa-checklist.md) against the final built plugin with the deployed service.
+[Description Generator privacy policy](https://github.com/panoptican/description-generator/blob/main/PRIVACY.md)

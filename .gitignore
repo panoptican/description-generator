@@ -18,6 +18,10 @@ product-description/
 specs/
 logs/
 marketing/
+/release/assets/coverage-source/
+/release/assets/demo-stills/
+/release/assets/focus-variants/
+/release/assets/illustrated-options/
 
 # Editor files and local agent tooling
 .DS_Store
