@@ -1,52 +1,50 @@
 # Description Generator
 
-Edit Figma component descriptions in one place, or use AI to write a first pass. Works with standalone components, component sets, and variants across a page or an entire file. No account or API key is needed.
+Description Generator shows you which Figma components still need descriptions. Write them in one list, or let AI draft them from component names, properties, and variant details. You can describe one component at a time or fill in what’s missing across a whole file.
 
-The free plan includes 1,000 lifetime credits per Figma user. Text-only requests use 1 credit and requests with an image use 2. The planned Pro subscription is $5/month or $48/year for 5,000 descriptions per UTC calendar month. The default seven-day trial uses the same allowance.
+[Open the Figma plugin](https://www.figma.com/community/plugin/1678669904810665842) · [Try the playground](https://www.figma.com/community/file/1712766902346367332) · [Report a bug](https://github.com/panoptican/description-generator/issues/new?template=bug.yml)
 
-## What it does
+![A rental slip for The Moth from Mars beside its description in the plugin. The draft explains that the slip shows the film title, rental number, and return date.](release/assets/plugin-carousel/02-generate-and-edit.png)
 
-- Search components by name, page, or properties and edit descriptions inline.
-- Generate one description, a component set and its variants, or a batch of missing descriptions.
-- Use your own prompts, include component images, or turn on icon mode to generate alternative names for easier discovery.
+## Try it at the video counter
 
-Generated descriptions apply immediately. Manual edits autosave. **Revert** restores the previous description during the current session.
+1. Duplicate the Late Fee Video Club playground. Open the page with the rental counter and run **Description Generator → This page**. A red dashed outline marks each example on the canvas.
+2. Open **Rental slip** in the plugin and click **Generate description**. The plugin writes the draft directly to the component. Edit a word in the same row. Your change saves automatically.
+3. Open **Tape status**. In the menu beside **Generate description**, choose **Set + 2 variants**. This describes the set and both states, replacing the existing **On shelf** note. Compare the new wording for **On shelf** and **Checked out**.
+4. Open **Icon / Play** and click **Generate description** with icon mode on. The description now lists search terms for the play button.
 
-With a row control or editor focused, **Cmd/Ctrl+G** generates that row only, including individual variants. **Escape** collapses the focused row. **Cmd/Ctrl+Z** reverts the focused row outside text editors; inside an editor it keeps normal text undo.
+## Using it in your own file
 
-**Fill** skips existing descriptions; **Replace** overwrites them. Individual generation actions always replace their targets. Turning off **Show variants in list** also excludes variants from generation.
+Choose **This page** to work on the current page or **Entire file** to see components grouped by page. Search by component name, page name, or property.
 
-## Run locally
+Use **Fill** to generate only the missing descriptions. To rewrite existing descriptions in a batch, turn on **Overwrite existing descriptions when generating all** in Settings, then use **Replace**. Generating directly from a row replaces its description even when that setting is off.
 
-Use Node 24 (pinned to `24.12.0`) and Figma Desktop.
+When you generate, the plugin’s service sends your prompt and component details to Google Gemini. You can write your own instructions under **Settings → Prompts** and include a component image for visual context. Icon mode tries to include an image automatically. The service keeps no copy of prompts, images, or descriptions. [Privacy policy](PRIVACY.md)
 
-```bash
-git clone https://github.com/panoptican/figma-description-generator.git
-cd figma-description-generator
-npm ci
-npm run build
-```
+The free plan gives each Figma user 1,000 lifetime credits. A text-only request uses one credit, and a request with an image uses two. The planned Pro subscription is $5/month or $48/year for 5,000 descriptions per UTC calendar month. The default seven-day trial uses the same allowance.
 
-In Figma, choose **Plugins → Development → Import plugin from manifest** and select this repo's `manifest.json`. Run **Description Generator → This page** or **Entire file**.
+## Troubleshooting and support
 
-Generation goes through the project's own service, a Cloudflare Worker in [worker/](worker/README.md) that holds the Gemini key. A local build points at the published service; to run your own, follow the setup guide there and update the endpoint.
+- **A variant is missing.** Turn on **Show variants in list** in Settings. Hiding variants also excludes them from generation.
+- **You want the previous wording back.** Open the row and click **Revert** during the same plugin session. With a row control focused, **Cmd/Ctrl+Z** also reverts the row. Inside the text field, it undoes typing.
+- **You want to generate just one variant.** Focus its row and press **Cmd/Ctrl+G**. Press **Escape** to collapse the row when you’re done.
+
+For a bug report, include the menu command you ran, the component or variant you tried, and what happened. If you can reproduce it in the playground, the example name is enough to identify the component. [Search existing issues](https://github.com/panoptican/description-generator/issues) · [Open a bug report](https://github.com/panoptican/description-generator/issues/new?template=bug.yml)
 
 ## Development
 
-Built with TypeScript, Preact, and create-figma-plugin. `src/main.ts` handles Figma reads and writes; `src/components/` contains the UI; `src/services/ai.ts` builds prompts and calls the generation service; `worker/` is the service itself.
+To build the plugin for Figma Desktop, use Node 24.12.0 as pinned in [.nvmrc](.nvmrc).
 
-```bash
-npm run watch  # Rebuild as you edit; reopen the plugin in Figma
-npm test       # Run unit tests for the plugin and the Worker
-npm run build # Typecheck and create production bundles
+```sh
+git clone https://github.com/panoptican/description-generator.git
+cd description-generator
+npm ci
+npm test
+npm run build
 ```
 
-Before a release, run the [QA checklist](release/qa-checklist.md) in Figma. Listing copy and artwork live in [release/](release/README.md).
+In Figma Desktop, choose **Plugins → Development → Import plugin from manifest** and select `manifest.json` from the repo root. While editing, run `npm run watch` and reopen the plugin in Figma to try each build.
 
-## Privacy and support
+`src/main.ts` reads and writes Figma components. The Preact panel lives in `src/components/`, and `src/services/ai.ts` builds prompts. Local builds use the published Cloudflare Worker, so you can generate descriptions without setting up an API key. To run your own service, follow the [Worker setup guide](worker/README.md).
 
-Preferences are saved in Figma's local plugin storage. Generation sends prompts and component context to the Description Generator service, which forwards them to Google's Gemini API and returns the text. The service keeps no copy of prompts or descriptions.
-
-Images are optional for ordinary components. Icon mode always attempts to include an image, even when the general image setting is off.
-
-[Privacy policy](PRIVACY.md) · [Report an issue](https://github.com/panoptican/figma-description-generator/issues)
+Before a release, run the [manual QA checklist](release/qa-checklist.md) in Figma. The [Community release materials](release/README.md) include the listing copy and artwork.
