@@ -404,6 +404,7 @@ export function App({ scope, currentPageName }: AppProps) {
         usageState={usageState}
         notice={headerNotice}
         onUpgrade={handleUpgrade}
+        onRetryUsage={payments.refresh}
       />
 
       <ComponentList

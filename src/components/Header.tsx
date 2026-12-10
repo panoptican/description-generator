@@ -24,6 +24,7 @@ interface HeaderProps {
   usageState: UsageState
   notice?: string | null
   onUpgrade: () => void
+  onRetryUsage: () => void
 }
 
 export function Header({
@@ -45,7 +46,8 @@ export function Header({
   searchInputRef,
   usageState,
   notice,
-  onUpgrade
+  onUpgrade,
+  onRetryUsage
 }: HeaderProps) {
   const canGenerateAll = generateCount > 0 && !isCoolingDown
   const generateLabel = overwriteExisting
@@ -87,6 +89,8 @@ export function Header({
       ? `Free: ${usage.used.toLocaleString('en-US')} of ${usage.limit.toLocaleString('en-US')} lifetime credits used. Text uses 1 credit; requests with an image use 2.`
       : usageState.status === 'error' || usageState.status === 'unavailable' ? usageState.message : 'Loading current usage.'
   const canUpgrade = usage?.plan === 'free'
+  const usageAction = canUpgrade ? onUpgrade : usageState.status === 'error' ? onRetryUsage : undefined
+  const actionLabel = canUpgrade ? `Upgrade to Pro. ${usageTitle}` : 'Retry usage'
 
   const RefreshIcon = () => (
     <svg
@@ -118,13 +122,13 @@ export function Header({
     width: 'auto',
     maxWidth: 170,
     padding: '0 8px',
-    color: canUpgrade ? 'var(--figma-color-text)' : 'var(--figma-color-text-secondary)',
+    color: usageAction ? 'var(--figma-color-text)' : 'var(--figma-color-text-secondary)',
     fontSize: '10px',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     flexShrink: 1,
-    cursor: canUpgrade ? 'pointer' : 'default'
+    cursor: usageAction ? 'pointer' : 'default'
   }
   const usageContent = (
     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{usageLabel}</span>
@@ -168,15 +172,15 @@ export function Header({
           )}
         </h1>
 
-        {canUpgrade ? (
+        {usageAction ? (
           <button
             type="button"
-            title={`Upgrade to Pro. ${usageTitle}`}
-            aria-label={`Upgrade to Pro. ${usageTitle}`}
-            onClick={onUpgrade}
+            title={canUpgrade ? actionLabel : usageTitle}
+            aria-label={actionLabel}
+            onClick={usageAction}
             style={usageStyle}
           >
-            {usageContent}
+            {canUpgrade ? usageContent : actionLabel}
           </button>
         ) : (
           <span title={usageTitle} style={usageStyle}>

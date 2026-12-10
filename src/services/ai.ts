@@ -189,39 +189,41 @@ function readUsage(data: unknown): Usage | undefined {
   return usage
 }
 
-async function requestDescription(prompt: string, imageBase64: string | undefined, paymentToken: string, abortSignal?: AbortSignal): Promise<GenerationResult> {
+async function postWithRetry(endpoint: string, payload: Record<string, string>, abortSignal?: AbortSignal): Promise<Response> {
+  const body = JSON.stringify(payload)
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(GENERATION_ENDPOINT, {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(imageBase64 ? { prompt, imageBase64, paymentToken } : { prompt, paymentToken }),
+      body,
       signal: abortSignal
     })
 
-    // The service rate-limits per address and returns Retry-After; batches pace themselves on it.
-    if ((response.status === 429 || response.status === 503) && attempt < MAX_RETRIES) {
-      await wait(retryDelay(response), abortSignal)
-      continue
-    }
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => undefined)
-      const message = typeof data?.error === 'string' ? data.error : undefined
-      if (response.status === 401) throw new TokenError()
-      if (response.status === 402) {
-        const usage = readUsage(data)
-        if (usage) throw new QuotaExceededError(usage, message || 'You have reached your description limit.')
-      }
-      if (response.status === 429) throw new Error(message || 'Too many requests. Wait a moment and try again.')
-      throw new Error(message || `Generation failed (${response.status}). Try again shortly.`)
-    }
-
-    const data = await response.json()
-    const text = data?.description
-    if (typeof text !== 'string' || !text.trim()) throw new Error('No description was returned. Try again.')
-    const usage = readUsage(data) || { plan: 'free', used: 0, limit: 1_000, period: null, resetsAt: null }
-    return { description: text.trim(), usage }
+    const retryable = response.status === 429 || response.status === 503
+    if (!retryable || attempt >= MAX_RETRIES) return response
+    await wait(retryDelay(response), abortSignal)
   }
+}
+
+async function requestDescription(prompt: string, imageBase64: string | undefined, paymentToken: string, abortSignal?: AbortSignal): Promise<GenerationResult> {
+  const response = await postWithRetry(GENERATION_ENDPOINT, imageBase64 ? { prompt, imageBase64, paymentToken } : { prompt, paymentToken }, abortSignal)
+  if (!response.ok) {
+    const data = await response.json().catch(() => undefined)
+    const message = typeof data?.error === 'string' ? data.error : undefined
+    if (response.status === 401) throw new TokenError()
+    if (response.status === 402) {
+      const usage = readUsage(data)
+      if (usage) throw new QuotaExceededError(usage, message || 'You have reached your description limit.')
+    }
+    if (response.status === 429) throw new Error(message || 'Too many requests. Wait a moment and try again.')
+    throw new Error(message || `Generation failed (${response.status}). Try again shortly.`)
+  }
+
+  const data = await response.json()
+  const text = data?.description
+  if (typeof text !== 'string' || !text.trim()) throw new Error('No description was returned. Try again.')
+  const usage = readUsage(data) || { plan: 'free', used: 0, limit: 1_000, period: null, resetsAt: null }
+  return { description: text.trim(), usage }
 }
 
 export async function generateDescriptionWithUsage(input: GenerationInput): Promise<GenerationResult> {
@@ -251,12 +253,7 @@ function usageEndpoint(): string {
 }
 
 export async function fetchUsage(paymentToken: string, abortSignal?: AbortSignal): Promise<Usage> {
-  const response = await fetch(usageEndpoint(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paymentToken }),
-    signal: abortSignal
-  })
+  const response = await postWithRetry(usageEndpoint(), { paymentToken }, abortSignal)
   const data = await response.json().catch(() => undefined)
   if (response.status === 401) throw new TokenError()
   if (!response.ok) {
