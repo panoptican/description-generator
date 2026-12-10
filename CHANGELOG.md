@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 4
+
+### Changed
+
+- Settings now uses pill-shaped tabs and rounded checkboxes. Help text in Preferences lines up with each checkbox label.
+
+### Fixed
+
+- Long prompts now show five full lines in the Prompts tab. Previously, the field showed only part of a sixth line.
+
 ## Version 3 — 2026-09-15
 
 ### Changed
