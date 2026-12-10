@@ -2,6 +2,10 @@
 
 ## Version 4
 
+### Added
+
+- Try Description Generator on sample components, variants, and icons in the new [Late Fee Video Club playground](https://www.figma.com/community/file/1712766902346367332).
+
 ### Changed
 
 - Settings now uses pill-shaped tabs and rounded checkboxes. Help text in Preferences lines up with each checkbox label.
