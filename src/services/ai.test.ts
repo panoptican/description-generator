@@ -330,7 +330,7 @@ describe('generateDescription', () => {
   })
 
   it('posts payment tokens to the derived usage endpoint', async () => {
-    const fetch = vi.fn().mockResolvedValue(serviceResponse({ usage: { plan: 'pro', used: 1_204, limit: 10_000, period: '2026-09', resetsAt: '2026-10-01T00:00:00.000Z' } }))
+    const fetch = vi.fn().mockResolvedValue(serviceResponse({ usage: { plan: 'pro', used: 1_204, limit: 5_000, period: '2026-09', resetsAt: '2026-10-01T00:00:00.000Z' } }))
     vi.stubGlobal('fetch', fetch)
 
     await expect(fetchUsage('figma-token')).resolves.toMatchObject({ plan: 'pro', used: 1_204 })

@@ -59,7 +59,7 @@ function parseUsageBody(body: unknown): UsageRequest | string {
 }
 
 function getLimits(env: Env): Limits {
-  return { freeLifetimeLimit: Number(env.FREE_LIFETIME_LIMIT) || 1_000, proMonthlyLimit: Number(env.PRO_MONTHLY_LIMIT) || 10_000 }
+  return { freeLifetimeLimit: Number(env.FREE_LIFETIME_LIMIT) || 1_000, proMonthlyLimit: Number(env.PRO_MONTHLY_LIMIT) || 5_000 }
 }
 
 async function checkIdentity(token: string, env: Env): Promise<{ identity: { userId: string; plan: Plan } } | { response: Response }> {
@@ -121,7 +121,7 @@ export default {
         const message = usage.plan === 'free'
           ? usage.used < usage.limit
             ? `An image request uses ${failure.cost} free credits, but you have ${usage.limit - usage.used} left. Send text only or upgrade to Pro.`
-            : `You've used all ${usage.limit.toLocaleString('en-US')} free credits. Upgrade to Pro for 10,000 descriptions a month.`
+            : `You've used all ${usage.limit.toLocaleString('en-US')} free credits. Upgrade to Pro for ${getLimits(env).proMonthlyLimit.toLocaleString('en-US')} descriptions a month.`
           : `You've used this month's ${usage.limit.toLocaleString('en-US')} descriptions. Your limit resets on ${new Date(usage.resetsAt!).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`
         console.log(JSON.stringify({ event: 'quota_exceeded', userId: failure.userId, plan: usage.plan }))
         return error(message, 402, 'quota_exceeded', {}, { usage })
