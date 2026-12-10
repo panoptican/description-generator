@@ -10,15 +10,23 @@ Generate and edit descriptions for Figma components and variants.
 
 ## Description
 
-Write descriptions for your Figma components, sets, and variants. Run it on the current page or the whole file. Use the built-in prompts, or write your own. No account, API key, or setup: generation is included.
+Find the components in your Figma file that still need descriptions. Write them in one place, or use AI to draft them from component names, properties, and variant details.
 
-The free tier includes 1,000 descriptions per Figma user for the lifetime of the account. Pro is $10/month or $96/year and includes 10,000 descriptions per UTC calendar month. Figma's default seven-day subscription trial counts as Pro.
+Start with one component or a set and its variants. To cover a whole page or file, use **Fill** to generate only the missing descriptions. Results go straight onto the components, and your edits save automatically. Use **Revert** to bring back the previous text during the same session.
 
-Generate one component, a set, or a batch. Descriptions are written directly to Figma, and edits autosave. Use Revert to restore the previous text during the session. Fill skips descriptions you already have; Replace overwrites them. Generating from an individual component or set always replaces its description.
+You can write your own prompts or use icon mode to suggest other names someone might search for. [Try it in the Late Fee Video Club playground](https://www.figma.com/design/KGmNolvBb01VSQaitsVPda/Description-Generator-Playground?node-id=0-1).
 
-Include a component image for visual context. Icon mode generates alternative names to help people find an icon and always tries to include its image, even with the general image setting off. For text-only requests, turn off both image inclusion and icon mode.
+The free plan includes 1,000 lifetime credits per Figma user. A text-only request uses one credit. A request with an image uses two.
 
-Requests go to the plugin's own service, which forwards them to Google's Gemini API and returns the text. Requests can include component names, properties, parent and variant context, prompts, and images. The service keeps no copy of prompts or descriptions. Your preferences stay in Figma's local plugin storage. Check the privacy policy before sending confidential designs.
+When you generate, the plugin’s service sends your prompt and component details to Google Gemini. You can include an image for visual context. Icon mode tries to include one automatically. The plugin’s service keeps no copy of your prompts, images, or descriptions.
+
+## Playground file description
+
+You’re on the closing shift at Late Fee Video Club, and *The Moth from Mars* is due back Friday. Help the next clerk by documenting the Figma components behind the rental counter.
+
+Generate a first draft for the rental slip and edit it in your own words. Compare the descriptions for the **On shelf** and **Checked out** variants. Then try icon mode on the VCR’s play button to see what else a designer might call it.
+
+Duplicate the file, then run **Description Generator → This page**. A red dashed outline marks the target for each exercise. [Open the Description Generator plugin](https://www.figma.com/community/plugin/1678669904810665842).
 
 ## Suggested category
 
