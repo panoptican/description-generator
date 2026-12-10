@@ -338,6 +338,23 @@ describe('generateDescription', () => {
     expect(JSON.parse((fetch.mock.calls[0][1] as RequestInit).body as string)).toEqual({ paymentToken: 'figma-token' })
   })
 
+  it('waits and reads Pro usage again after a temporary post-checkout failure', async () => {
+    vi.useFakeTimers()
+    const usage = { plan: 'pro', used: 3, limit: 5_000, period: '2026-12', resetsAt: '2027-01-01T00:00:00.000Z' }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(serviceResponse({ error: 'Try again shortly.' }, 503, { 'Retry-After': '10' }))
+      .mockResolvedValueOnce(serviceResponse({ usage }))
+    vi.stubGlobal('fetch', fetch)
+
+    const result = fetchUsage('post-checkout-token').catch(error => error)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(fetch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await result).toEqual(usage)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1]).toEqual(fetch.mock.calls[0])
+  })
+
   it('forwards an abort signal to the service request', async () => {
     const fetch = vi.fn().mockResolvedValue(serviceResponse({ description: 'A description.' }))
     vi.stubGlobal('fetch', fetch)

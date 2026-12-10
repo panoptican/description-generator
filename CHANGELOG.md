@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Usage now refreshes automatically after a temporary service error. If it still can’t load after checkout, choose **Retry usage** to see your allowance while the plugin stays open.
+
 ## Version 4
 
 ### Added
