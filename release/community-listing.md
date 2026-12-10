@@ -22,11 +22,11 @@ When you generate, the plugin’s service sends your prompt and component detail
 
 ## Playground file description
 
-You’re on the closing shift at Late Fee Video Club, and *The Moth from Mars* is due back Friday. Help the next clerk by documenting the Figma components behind the rental counter.
+Try Description Generator on sample Figma components before using it in your own library. Duplicate this file, then run **Description Generator → This page**. A red dashed outline marks each example.
 
-Generate a first draft for the rental slip and edit it in your own words. Compare the descriptions for the **On shelf** and **Checked out** variants. Then try icon mode on the VCR’s play button to see what else a designer might call it.
+You’re on the closing shift at Late Fee Video Club. Generate and edit a description for a rental slip, compare descriptions for the **On shelf** and **Checked out** tape variants, and use icon mode to suggest search terms for the VCR’s play button.
 
-Duplicate the file, then run **Description Generator → This page**. A red dashed outline marks the target for each exercise. [Open the Description Generator plugin](https://www.figma.com/community/plugin/1678669904810665842).
+[Open the Description Generator plugin](https://www.figma.com/community/plugin/1678669904810665842).
 
 ## Suggested category
 
