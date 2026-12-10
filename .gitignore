@@ -1,24 +1,33 @@
+# Dependencies, builds, and test caches
 node_modules/
 build/
 coverage/
 *.tsbuildinfo
-.DS_Store
+.npm/
+.vite/
 npm-debug.log*
-product-description/
-.planning/
-.specify/
-.cursor/
-.vscode/
+
+# Local environment and Wrangler state
 .env
 .env.*
 !.env.example
-.claude
+.wrangler/
+
+# Design drafts and local QA captures
+product-description/
 specs/
 logs/
-.wrangler/
 marketing/
 
-# Local agent tooling
+# Editor files and local agent tooling
+.DS_Store
+.idea/
+.history/
+.vscode/
+.cursor/
+.claude
+.planning/
+.specify/
 .agents/
 .forge/
 .pi/
