@@ -169,14 +169,72 @@ describe('generation service', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('applies the per-IP rate limit before parsing', async () => {
+  it('keeps malformed requests out of authenticated rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+    const invalidUsage = new Request('https://service.test/usage', {
+      method: 'POST',
+      body: JSON.stringify({})
+    })
+
+    expect((await worker.fetch(post('not json'), limitedEnv)).status).toBe(400)
+    expect((await worker.fetch(post({ prompt: 'Describe', paymentToken: undefined }), limitedEnv)).status).toBe(400)
+    expect((await worker.fetch(invalidUsage, limitedEnv)).status).toBe(400)
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('keeps invalid tokens out of authenticated rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetch)
+
+    const response = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'invalid-token' }), {
+      ...env,
+      FAKE_PAYMENTS: undefined,
+      FIGMA_TOKEN: 'publisher-token',
+      GENERATE_LIMIT: { limit }
+    })
+
+    expect(response.status).toBe(401)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('gives authenticated users on one address independent rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: true })
+    const fetch = vi.fn().mockResolvedValue(geminiResponse({ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }))
+    vi.stubGlobal('fetch', fetch)
+    const headers = { 'cf-connecting-ip': '203.0.113.9' }
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+
+    const first = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:first:free' }, headers), limitedEnv)
+    const second = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:second:free' }, headers), limitedEnv)
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(limit).toHaveBeenNthCalledWith(1, { key: 'user:first' })
+    expect(limit).toHaveBeenNthCalledWith(2, { key: 'user:second' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies rate-limit denials after authentication and before protected work', async () => {
     const limit = vi.fn().mockResolvedValue({ success: false })
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const response = await worker.fetch(post({ prompt: 'Describe' }, { 'cf-connecting-ip': '203.0.113.9' }), { ...env, GENERATE_LIMIT: { limit } })
-    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.9' })
-    expect(response.status).toBe(429)
-    expect(response.headers.get('Retry-After')).toBe('10')
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+
+    const generated = await worker.fetch(post({ prompt: 'Describe' }, { 'cf-connecting-ip': '203.0.113.9' }), limitedEnv)
+    const usage = await worker.fetch(new Request('https://service.test/usage', {
+      method: 'POST',
+      body: JSON.stringify({ paymentToken: 'dev:usage:free' })
+    }), limitedEnv)
+
+    expect(limit).toHaveBeenNthCalledWith(1, { key: 'user:tester' })
+    expect(limit).toHaveBeenNthCalledWith(2, { key: 'user:usage' })
+    expect(generated.status).toBe(429)
+    expect(usage.status).toBe(429)
+    expect(generated.headers.get('Retry-After')).toBe('10')
+    expect(usage.headers.get('Retry-After')).toBe('10')
     expect(fetch).not.toHaveBeenCalled()
   })
 
