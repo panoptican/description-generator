@@ -72,6 +72,14 @@ async function checkIdentity(token: string, env: Env): Promise<{ identity: { use
   return { identity: result }
 }
 
+async function checkAuthenticatedRateLimit(userId: string, env: Env): Promise<Response | null> {
+  if (!env.GENERATE_LIMIT) return null
+  const { success } = await env.GENERATE_LIMIT.limit({ key: `user:${userId}` })
+  return success
+    ? null
+    : error('Too many requests. Wait a moment and try again.', 429, 'rate_limited', { 'Retry-After': String(RETRY_AFTER_SECONDS) })
+}
+
 async function parseJson(request: Request): Promise<unknown | Response> {
   try { return await request.json() } catch { return error('The request body is not valid JSON.', 400, 'bad_request') }
 }
@@ -81,11 +89,6 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url)
   if (pathname !== '/generate' && pathname !== '/usage') return error('Not found', 404, 'bad_request')
   if (request.method !== 'POST') return error('Use POST.', 405, 'bad_request', { Allow: 'POST, OPTIONS' })
-  if (env.GENERATE_LIMIT) {
-    const key = request.headers.get('cf-connecting-ip') || 'unknown'
-    const { success } = await env.GENERATE_LIMIT.limit({ key })
-    if (!success) return error('Too many requests. Wait a moment and try again.', 429, 'rate_limited', { 'Retry-After': String(RETRY_AFTER_SECONDS) })
-  }
   const body = await parseJson(request)
   if (body instanceof Response) return body
 
@@ -94,6 +97,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     if (typeof parsed === 'string') return error(parsed, 400, 'bad_request')
     const checked = await checkIdentity(parsed.paymentToken, env)
     if ('response' in checked) return checked.response
+    const rateLimited = await checkAuthenticatedRateLimit(checked.identity.userId, env)
+    if (rateLimited) return rateLimited
     return json({ usage: await getUsage(env.DB!, checked.identity.userId, checked.identity.plan, getLimits(env)) })
   }
 
@@ -105,6 +110,8 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   }
   const checked = await checkIdentity(parsed.paymentToken, env)
   if ('response' in checked) return checked.response
+  const rateLimited = await checkAuthenticatedRateLimit(checked.identity.userId, env)
+  if (rateLimited) return rateLimited
   const configuredLimits = getLimits(env)
   const { value, usage } = await withReservation(env.DB!, checked.identity, configuredLimits, Boolean(parsed.imageBase64), () => generateText(parsed, env.GEMINI_API_KEY!))
   console.log(JSON.stringify({ event: 'generate', ...checked.identity, hasImage: Boolean(parsed.imageBase64), ...value.tokenCounts }))

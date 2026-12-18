@@ -81,7 +81,7 @@ Workers Builds installs dependencies from `package-lock.json` before running the
 
 ## Abuse and cost controls
 
-- The Worker allows 60 requests per minute per client address. The plugin retries on the `Retry-After` header, so large batches slow down rather than fail.
+- The Worker allows 60 requests per minute per verified Figma user. Invalid requests do not consume an authenticated user's allowance, and the plugin retries on the `Retry-After` header so large batches slow down rather than fail.
 - Prompts are capped at 24,000 characters and images at 6 MB of base64. Output is capped at 256 tokens.
 - Set a budget alert on the Google Cloud project that owns the key so a surprise never runs unnoticed.
 - The endpoint is public by design because the plugin runs in a sandboxed iframe with no origin to check. If abuse ever shows up in the logs, the quickest lever is tightening the rate limit in `worker/wrangler.jsonc` and redeploying.
