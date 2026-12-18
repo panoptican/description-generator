@@ -90,7 +90,7 @@ Workers Builds installs dependencies from `package-lock.json` before running the
 
 Free users receive 1,000 lifetime credits per Figma account. Text-only requests use 1 credit and requests with an image use 2, including icon mode when its image export succeeds.
 
-Set the subscription price in Figma Community to $5 per month with a 20% annual discount ($48 per year). The Worker enforces the 5,000-description allowance per Figma account per UTC calendar month. Paid and trial users spend one description per generation, including images, icon names, and individual variants. A failed Gemini request restores the reserved allowance.
+Set the subscription price in Figma Community to $5 per month with a 20% annual discount ($48 per year). The Worker enforces the 5,000-description allowance per Figma account per UTC calendar month. Paid and trial users spend one description per generation, including images, icon names, and individual variants. A request that reaches Gemini spends its reserved allowance even when no description is returned; only failures before provider dispatch restore it.
 
 To inspect a user's usage:
 

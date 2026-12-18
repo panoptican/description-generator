@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getUsage, release, reserve } from './quota'
+import { getUsage, release, reserve, withReservation } from './quota'
 import { createTestDatabase } from './testing/sqliteD1'
 
 const limits = { freeLifetimeLimit: 1_000, proMonthlyLimit: 5_000 }
@@ -57,6 +57,23 @@ describe('quota', () => {
     if (!first.ok) throw new Error('Reservation failed')
     await release(db, first.reservation)
     expect(await getUsage(db, 'user', 'free', limits, now)).toMatchObject({ used: 1, limit: 2 })
+  })
+
+  it('releases only failures before provider dispatch', async () => {
+    const db = createTestDatabase()
+    await seed(db, 'dispatch', 'free')
+    const identity = { userId: 'dispatch', plan: 'free' as const }
+
+    await expect(withReservation(db, identity, limits, false, async () => {
+      throw new Error('Failed before dispatch')
+    })).rejects.toThrow('Failed before dispatch')
+    expect((await getUsage(db, 'dispatch', 'free', limits, now)).used).toBe(0)
+
+    await expect(withReservation(db, identity, limits, false, async retainReservation => {
+      retainReservation()
+      throw new Error('Failed after dispatch')
+    })).rejects.toThrow('Failed after dispatch')
+    expect((await getUsage(db, 'dispatch', 'free', limits, now)).used).toBe(1)
   })
 
   it('does not allow concurrent reservations past the limit', async () => {

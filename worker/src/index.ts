@@ -106,7 +106,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   const checked = await checkIdentity(parsed.paymentToken, env)
   if ('response' in checked) return checked.response
   const configuredLimits = getLimits(env)
-  const { value, usage } = await withReservation(env.DB!, checked.identity, configuredLimits, Boolean(parsed.imageBase64), () => generateText(parsed, env.GEMINI_API_KEY!))
+  const { value, usage } = await withReservation(env.DB!, checked.identity, configuredLimits, Boolean(parsed.imageBase64), retainReservation => generateText(parsed, env.GEMINI_API_KEY!, retainReservation))
   console.log(JSON.stringify({ event: 'generate', ...checked.identity, hasImage: Boolean(parsed.imageBase64), ...value.tokenCounts }))
   return json({ description: value.description, usage })
 }
