@@ -11,7 +11,7 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-export async function generateText(request: { prompt: string; imageBase64?: string }, apiKey: string) {
+export async function generateText(request: { prompt: string; imageBase64?: string }, apiKey: string, retainReservation: () => void) {
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = []
   if (request.imageBase64) parts.push({ inlineData: { mimeType: 'image/png', data: request.imageBase64 } })
   parts.push({ text: request.prompt })
@@ -19,10 +19,12 @@ export async function generateText(request: { prompt: string; imageBase64?: stri
   let upstream: Response
   let body: unknown
   try {
+    const requestBody = JSON.stringify({ contents: [{ parts }], generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS } })
+    retainReservation()
     upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS } }),
+      body: requestBody,
     })
     if (upstream.status === 429) throw new UpstreamError('The generation service is busy. Try again in a moment.', 503, 10)
     if (!upstream.ok) throw new UpstreamError()

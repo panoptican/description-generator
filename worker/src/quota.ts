@@ -96,20 +96,23 @@ WHERE user_id = ?1`)
     .run()
 }
 
-export async function withReservation<T>(db: D1Database, identity: { userId: string; plan: Plan }, limits: Limits, hasImage: boolean, operation: () => Promise<T>): Promise<{ value: T; usage: Usage }> {
+export async function withReservation<T>(db: D1Database, identity: { userId: string; plan: Plan }, limits: Limits, hasImage: boolean, operation: (retainReservation: () => void) => Promise<T>): Promise<{ value: T; usage: Usage }> {
   const result = await reserve(db, identity.userId, identity.plan, limits, Date.now(), hasImage)
   if (!result.ok) throw new QuotaExceededError(result.usage, identity.userId, identity.plan === 'free' && hasImage ? 2 : 1)
 
+  let retained = false
   try {
-    const value = await operation()
+    const value = await operation(() => { retained = true })
     const usage = await getUsage(db, identity.userId, identity.plan, limits)
     return { value, usage }
   } catch (error) {
-    try {
-      await release(db, result.reservation)
-    } catch {
-      // Do not log database error text, which can include query contents.
-      console.error(JSON.stringify({ event: 'reservation_release_failed', ...result.reservation }))
+    if (!retained) {
+      try {
+        await release(db, result.reservation)
+      } catch {
+        // Do not log database error text, which can include query contents.
+        console.error(JSON.stringify({ event: 'reservation_release_failed', ...result.reservation }))
+      }
     }
     throw error
   }
