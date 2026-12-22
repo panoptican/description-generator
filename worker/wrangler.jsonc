@@ -17,10 +17,22 @@
     "FREE_LIFETIME_LIMIT": "1000",
     "PRO_MONTHLY_LIMIT": "5000"
   },
-  // Per-verified-user cap. The plugin runs three requests at a time and retries on 429,
-  // so a large batch self-paces instead of failing. Period must be 10 or 60.
+  // Both routes share these limits. Each namespace counts independently.
   "ratelimits": [
     {
+      // Leave room for several users behind one address before reading request bodies.
+      "name": "PREAUTH_LIMIT",
+      "namespace_id": "1002",
+      "simple": { "limit": 600, "period": 60 }
+    },
+    {
+      // Only cache misses spend the publisher's Figma payments allowance.
+      "name": "PAYMENT_LOOKUP_LIMIT",
+      "namespace_id": "1003",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      // The plugin runs three requests at a time and retries on 429.
       "name": "GENERATE_LIMIT",
       "namespace_id": "1001",
       "simple": { "limit": 60, "period": 60 }

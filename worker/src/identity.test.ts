@@ -31,18 +31,39 @@ describe('payment identity', () => {
     expect(fetch.mock.calls[0][1]).toEqual({ headers: { 'X-Figma-Token': 'publisher-token' } })
   })
 
-  it('uses a cached token without calling Figma again', async () => {
+  it('uses a cached token without calling Figma or rewriting the user', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => paymentResponse('user', { type: 'UNPAID' }) })
     vi.stubGlobal('fetch', fetch)
     const env = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }
     await resolveIdentity('same-token', env, now)
+    const changes = () => env.DB.prepare('SELECT total_changes() AS count').first()
+    const before = await changes()
     await expect(resolveIdentity('same-token', env, now + 60_000)).resolves.toEqual({ userId: 'user', plan: 'free' })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(await changes()).toEqual(before)
+  })
+
+  it('requires a fresh payment lookup as soon as the cached identity expires', async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => paymentResponse('user', { type: 'PAID' }) })
+    vi.stubGlobal('fetch', fetch)
+    const env = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }
+    await resolveIdentity('token', env, now)
+    const blocked = { ...env, allowLookup: async () => false }
+    await expect(resolveIdentity('token', blocked, now + 599_999)).resolves.toEqual({ userId: 'user', plan: 'pro' })
+    await expect(resolveIdentity('token', blocked, now + 600_000)).resolves.toEqual({ error: 'rate_limited' })
     expect(fetch).toHaveBeenCalledOnce()
   })
 
   it.each([400, 403])('maps Figma %s to invalid_token', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }))
     await expect(resolveIdentity('bad-token', { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }, now)).resolves.toEqual({ error: 'invalid_token' })
+  })
+
+  it.each([408, 429])('treats Figma %s as a temporary failure without caching it', async (status) => {
+    const db = createTestDatabase()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
+    await expect(resolveIdentity('token', { DB: db, FIGMA_TOKEN: 'publisher-token' }, now)).resolves.toEqual({ error: 'figma_unavailable' })
+    expect(await db.prepare('SELECT total_changes() AS count').first()).toEqual({ count: 0 })
   })
 
   it('maps Figma failures to figma_unavailable', async () => {
