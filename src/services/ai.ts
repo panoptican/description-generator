@@ -149,9 +149,17 @@ export class TokenError extends Error {
   }
 }
 
-export class QuotaExceededError extends Error {
+// A failure that reports the current count, such as a charged request that returned no description.
+export class UsageError extends Error {
   constructor(public readonly usage: Usage, message: string) {
     super(message)
+    this.name = 'UsageError'
+  }
+}
+
+export class QuotaExceededError extends UsageError {
+  constructor(usage: Usage, message: string) {
+    super(usage, message)
     this.name = 'QuotaExceededError'
   }
 }
@@ -211,12 +219,11 @@ async function requestDescription(prompt: string, imageBase64: string | undefine
     const data = await response.json().catch(() => undefined)
     const message = typeof data?.error === 'string' ? data.error : undefined
     if (response.status === 401) throw new TokenError()
-    if (response.status === 402) {
-      const usage = readUsage(data)
-      if (usage) throw new QuotaExceededError(usage, message || 'You have reached your description limit.')
-    }
+    const usage = readUsage(data)
+    if (response.status === 402 && usage) throw new QuotaExceededError(usage, message || 'You have reached your description limit.')
     if (response.status === 429) throw new Error(message || 'Too many requests. Wait a moment and try again.')
-    throw new Error(message || `Generation failed (${response.status}). Try again shortly.`)
+    const failure = message || `Generation failed (${response.status}). Try again shortly.`
+    throw usage ? new UsageError(usage, failure) : new Error(failure)
   }
 
   const data = await response.json()

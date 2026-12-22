@@ -1,7 +1,7 @@
 import { GEMINI_MODEL, MAX_OUTPUT_TOKENS } from './constants'
 
 export class UpstreamError extends Error {
-  constructor(message = 'The generation service could not complete the request. Try again shortly.', public readonly status = 502, public readonly retryAfter?: number) {
+  constructor(message = 'The generation service could not complete the request. Try again shortly.', public readonly status = 502, public readonly retryAfter?: number, public readonly refundable = false) {
     super(message)
   }
 }
@@ -24,7 +24,8 @@ export async function generateText(request: { prompt: string; imageBase64?: stri
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({ contents: [{ parts }], generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS } }),
     })
-    if (upstream.status === 429) throw new UpstreamError('The generation service is busy. Try again in a moment.', 503, 10)
+    // Gemini turned the request away unprocessed, and the plugin retries it automatically, so it must not spend allowance.
+    if (upstream.status === 429) throw new UpstreamError('The generation service is busy. Try again in a moment.', 503, 10, true)
     if (!upstream.ok) throw new UpstreamError()
     body = await upstream.json()
   } catch (error) {

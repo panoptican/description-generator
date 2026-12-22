@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { createPaymentSession, UsageState } from './paymentSession'
-import { GenerationResult, QuotaExceededError, TokenError, Usage } from './ai'
+import { GenerationResult, QuotaExceededError, TokenError, Usage, UsageError } from './ai'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -113,6 +113,16 @@ describe('payment session', () => {
     await expect(t.session.generate(input)).rejects.toBeInstanceOf(QuotaExceededError)
     expect(t.generate).toHaveBeenCalledTimes(3)
     expect(t.state()).toEqual({ status: 'ready', usage: usage('free', 1000) })
+  })
+
+  it('publishes the new count when a failed generation was charged', async () => {
+    const t = setup()
+    t.generate.mockRejectedValue(new UsageError(usage('free', 2), 'No description was returned.'))
+    const failed = expect(t.session.generate(input)).rejects.toThrow('No description was returned.')
+    t.tokens[0].resolve({ token: 'token', status: 'UNPAID' })
+    await failed
+    expect(t.generate).toHaveBeenCalledOnce()
+    expect(t.state()).toEqual({ status: 'ready', usage: usage('free', 2) })
   })
 
   it('refreshes expired tokens and distinguishes unavailable from usage errors', async () => {

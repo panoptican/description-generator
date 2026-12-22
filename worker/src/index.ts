@@ -1,7 +1,7 @@
 // Publisher-managed generation service for the Description Generator Figma plugin.
 
 import { resolveIdentity } from './identity'
-import { getUsage, QuotaExceededError, withReservation } from './quota'
+import { ChargedFailureError, getUsage, QuotaExceededError, withReservation } from './quota'
 import { generateText, UpstreamError } from './gemini'
 import { MAX_IMAGE_CHARS, MAX_PROMPT_CHARS } from './constants'
 import { D1Database, Limits } from './types'
@@ -135,7 +135,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   const checked = await authenticate(parsed.paymentToken, env, ipKey)
   if (checked instanceof Response) return checked
   const configuredLimits = getLimits(env)
-  const { value, usage } = await withReservation(checked.db, checked.identity, configuredLimits, Boolean(parsed.imageBase64), () => generateText(parsed, env.GEMINI_API_KEY!))
+  const { value, usage } = await withReservation(checked.db, checked.identity, configuredLimits, Boolean(parsed.imageBase64), () => generateText(parsed, env.GEMINI_API_KEY!), failure => failure instanceof UpstreamError && failure.refundable)
   console.log(JSON.stringify({ event: 'generate', ...checked.identity, hasImage: Boolean(parsed.imageBase64), ...value.tokenCounts }))
   return json({ description: value.description, usage })
 }
@@ -144,7 +144,10 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       return await handleRequest(request, env)
-    } catch (failure) {
+    } catch (thrown) {
+      const charged = thrown instanceof ChargedFailureError
+      const failure = charged ? thrown.cause : thrown
+      const extra = charged ? { usage: thrown.usage } : {}
       if (failure instanceof QuotaExceededError) {
         const usage = failure.usage
         const message = usage.plan === 'free'
@@ -157,10 +160,10 @@ export default {
       }
       if (failure instanceof UpstreamError) {
         console.error(JSON.stringify({ event: 'upstream_error', status: failure.status }))
-        return error(failure.message, failure.status, 'upstream_error', failure.retryAfter ? { 'Retry-After': String(failure.retryAfter) } : {})
+        return error(failure.message, failure.status, 'upstream_error', failure.retryAfter ? { 'Retry-After': String(failure.retryAfter) } : {}, extra)
       }
       console.error(JSON.stringify({ event: 'service_error' }))
-      return error('The generation service could not complete the request. Try again shortly.', 500, 'service_error')
+      return error('The generation service could not complete the request. Try again shortly.', 500, 'service_error', {}, extra)
     }
   }
 }

@@ -42,7 +42,7 @@ Use the pinned Node 24 runtime.
 ## Limits and payments
 
 - [ ] On first launch, the usage pill shows the current free or Pro usage; in development with no payments token it says Usage unavailable.
-- [ ] A successful description, icon-name generation, and variant generation each increment usage once; a failed request does not.
+- [ ] A successful description, icon-name generation, and variant generation each increment usage once. A request Gemini fails or declines also increments it, and the usage pill updates with the error; a busy response that the plugin retries does not.
 - [ ] Seed a low free limit override and confirm the cap returns 402, shows the exact free-tier copy, and offers Upgrade to Pro in the row error area.
 - [ ] Confirm a Pro user sees the monthly count, reset date, and the cap message at the seeded monthly limit.
 - [ ] In development, use `figma.payments.setPaymentStatusInDevelopment({ type: 'PAID' })` and the checkout action; confirm the token and usage refresh after checkout.

@@ -9,7 +9,7 @@ import {
   generateDescription,
   GENERATION_ENDPOINT,
   QuotaExceededError,
-  TokenError
+  TokenError, UsageError
 } from './ai'
 
 describe('buildPrompt', () => {
@@ -319,6 +319,16 @@ describe('generateDescription', () => {
     expect(error).toBeInstanceOf(QuotaExceededError)
     expect(error.usage).toEqual(usage)
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('carries usage on a charged failure without treating it as a quota error', async () => {
+    const usage = { plan: 'free', used: 2, limit: 1_000, period: null, resetsAt: null }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(serviceResponse({ error: 'Declined.', code: 'upstream_error', usage }, 422)))
+
+    const error = await generateDescription({ componentName: 'Button', componentType: 'COMPONENT', properties: [], paymentToken: 'figma-token' }).catch(error => error)
+    expect(error).toBeInstanceOf(UsageError)
+    expect(error).not.toBeInstanceOf(QuotaExceededError)
+    expect(error).toMatchObject({ message: 'Declined.', usage })
   })
 
   it('throws a token error on 401 without retrying', async () => {
