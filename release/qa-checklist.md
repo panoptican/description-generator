@@ -59,7 +59,7 @@ Run against the deployed Worker with the Gemini secret set. Calls incur Gemini c
 - [ ] With images on, generation succeeds for a component with distinctive visual content. Inspect the request in the developer tools if needed to confirm an image was attached.
 - [ ] With images off and icon mode on, an image is still attempted and the icon naming prompt is used.
 - [ ] Disconnected network and a stopped or misconfigured Worker (secret removed) produce readable errors, clear loading states, preserve existing descriptions, and allow retry.
-- [ ] Run a batch large enough to hit the per-address rate limit (more than 60 requests in a minute). Rows wait and complete rather than failing; `npm run worker:tail` shows 429s followed by successes.
+- [ ] Run a batch large enough to hit the per-user rate limit (more than 60 requests in a minute). Rows wait and complete rather than failing; `npm run worker:tail` shows 429s followed by successes.
 - [ ] `npm run worker:tail` shows token counts per request and never prompt or description text.
 - [ ] A very long custom prompt or an oversized image returns the service's validation message without a crash.
 

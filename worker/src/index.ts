@@ -72,6 +72,19 @@ async function allowed(limiter: RateLimiter | undefined, key: string): Promise<b
   return !limiter || (await limiter.limit({ key })).success
 }
 
+// One IPv6 connection usually controls a whole /64, so its addresses share a key. IPv4 addresses are used as is.
+function ipLimitKey(request: Request): string {
+  const address = request.headers.get('cf-connecting-ip') || 'unknown'
+  if (!address.includes(':') || address.includes('.')) return `ip:${address}`
+  const [head, tail] = address.split('::')
+  const groups = head ? head.split(':') : []
+  if (tail !== undefined) {
+    const end = tail ? tail.split(':') : []
+    groups.push(...Array<string>(Math.max(0, 8 - groups.length - end.length)).fill('0'), ...end)
+  }
+  return `ip:${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`
+}
+
 function rateLimited(): Response {
   return error('Too many requests. Wait a moment and try again.', 429, 'rate_limited', { 'Retry-After': String(RETRY_AFTER_SECONDS) })
 }
@@ -100,7 +113,7 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url)
   if (pathname !== '/generate' && pathname !== '/usage') return error('Not found', 404, 'bad_request')
   if (request.method !== 'POST') return error('Use POST.', 405, 'bad_request', { Allow: 'POST, OPTIONS' })
-  const ipKey = `ip:${request.headers.get('cf-connecting-ip') || 'unknown'}`
+  const ipKey = ipLimitKey(request)
   if (!(await allowed(env.PREAUTH_LIMIT, ipKey))) return rateLimited()
   const body = await parseJson(request)
   if (body instanceof Response) return body

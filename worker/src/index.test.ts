@@ -219,6 +219,22 @@ describe('generation service', () => {
     expect(limit).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['2001:db8:1:1::1', '2001:0db8:0001:0001:ffff:0:0:2', 'ip:2001:db8:1:1::/64', '2001:db8:1:2::1'],
+    ['2001:db8::1', '2001:db8:0:0:5::', 'ip:2001:db8:0:0::/64', '2001:db8:0:1::1'],
+    ['203.0.113.9', '203.0.113.9', 'ip:203.0.113.9', '203.0.113.10'],
+  ])('groups IP limits by IPv4 address or IPv6 /64: %s', async (first, same, key, other) => {
+    const preauth = vi.fn().mockResolvedValue({ success: true })
+    const lookup = vi.fn().mockResolvedValue({ success: false })
+    const limitedEnv = { ...env, FIGMA_TOKEN: 'publisher-token', PREAUTH_LIMIT: { limit: preauth }, PAYMENT_LOOKUP_LIMIT: { limit: lookup } }
+    for (const ip of [first, same, other]) await worker.fetch(paymentRequest('usage', 'token', ip), limitedEnv)
+
+    const keys = preauth.mock.calls.map(([options]) => options.key)
+    expect(keys.slice(0, 2)).toEqual([key, key])
+    expect(keys[2]).not.toBe(key)
+    expect(lookup.mock.calls).toEqual(preauth.mock.calls)
+  })
+
   it('lets cached users continue when the IP has exhausted its Figma lookups', async () => {
     const fetch = vi.fn(async () => figmaPaymentResponse())
     vi.stubGlobal('fetch', fetch)

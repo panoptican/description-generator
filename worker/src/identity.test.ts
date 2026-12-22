@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { resolveIdentity } from './identity'
+import { IdentityEnv, resolveIdentity } from './identity'
 import { createTestDatabase } from './testing/sqliteD1'
 
 // Figma's GET /v1/payments returns PaymentInformation inside this envelope.
@@ -9,6 +9,10 @@ function paymentResponse(userId: string, paymentStatus: { type?: string; status?
   return { status: 200, error: false, meta: {
     user_id: userId, resource_id: '1678669904810665842', resource_type: 'PLUGIN', payment_status: paymentStatus,
   } }
+}
+
+function identityEnv(values: Partial<IdentityEnv> = {}): IdentityEnv {
+  return { DB: createTestDatabase(), allowLookup: async () => true, allowUser: async () => true, ...values }
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -22,7 +26,7 @@ describe('payment identity', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => paymentResponse('trial', { type: 'TRIAL' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => paymentResponse('free', { status: 'UNPAID' }) })
     vi.stubGlobal('fetch', fetch)
-    const env = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }
+    const env = identityEnv({ FIGMA_TOKEN: 'publisher-token' })
 
     await expect(resolveIdentity('paid-token', env, now)).resolves.toEqual({ userId: 'paid', plan: 'pro' })
     await expect(resolveIdentity('trial-token', env, now)).resolves.toEqual({ userId: 'trial', plan: 'pro' })
@@ -34,7 +38,7 @@ describe('payment identity', () => {
   it('uses a cached token without calling Figma or rewriting the user', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => paymentResponse('user', { type: 'UNPAID' }) })
     vi.stubGlobal('fetch', fetch)
-    const env = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }
+    const env = identityEnv({ FIGMA_TOKEN: 'publisher-token' })
     await resolveIdentity('same-token', env, now)
     const changes = () => env.DB.prepare('SELECT total_changes() AS count').first()
     const before = await changes()
@@ -46,7 +50,7 @@ describe('payment identity', () => {
   it('requires a fresh payment lookup as soon as the cached identity expires', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => paymentResponse('user', { type: 'PAID' }) })
     vi.stubGlobal('fetch', fetch)
-    const env = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }
+    const env = identityEnv({ FIGMA_TOKEN: 'publisher-token' })
     await resolveIdentity('token', env, now)
     const blocked = { ...env, allowLookup: async () => false }
     await expect(resolveIdentity('token', blocked, now + 599_999)).resolves.toEqual({ userId: 'user', plan: 'pro' })
@@ -56,25 +60,25 @@ describe('payment identity', () => {
 
   it.each([400, 403])('maps Figma %s to invalid_token', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }))
-    await expect(resolveIdentity('bad-token', { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }, now)).resolves.toEqual({ error: 'invalid_token' })
+    await expect(resolveIdentity('bad-token', identityEnv({ FIGMA_TOKEN: 'publisher-token' }), now)).resolves.toEqual({ error: 'invalid_token' })
   })
 
   it.each([408, 429])('treats Figma %s as a temporary failure without caching it', async (status) => {
     const db = createTestDatabase()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
-    await expect(resolveIdentity('token', { DB: db, FIGMA_TOKEN: 'publisher-token' }, now)).resolves.toEqual({ error: 'figma_unavailable' })
+    await expect(resolveIdentity('token', identityEnv({ DB: db, FIGMA_TOKEN: 'publisher-token' }), now)).resolves.toEqual({ error: 'figma_unavailable' })
     expect(await db.prepare('SELECT total_changes() AS count').first()).toEqual({ count: 0 })
   })
 
   it('maps Figma failures to figma_unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-    await expect(resolveIdentity('token', { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token' }, now)).resolves.toEqual({ error: 'figma_unavailable' })
+    await expect(resolveIdentity('token', identityEnv({ FIGMA_TOKEN: 'publisher-token' }), now)).resolves.toEqual({ error: 'figma_unavailable' })
   })
 
   it('only accepts local fake payments when explicitly enabled', async () => {
     const db = createTestDatabase()
-    await expect(resolveIdentity('dev:tester:free', { DB: db }, now)).resolves.toEqual({ error: 'figma_unavailable' })
-    await expect(resolveIdentity('dev:tester:free', { DB: db, FAKE_PAYMENTS: '1' }, now)).resolves.toEqual({ userId: 'tester', plan: 'free' })
+    await expect(resolveIdentity('dev:tester:free', identityEnv({ DB: db }), now)).resolves.toEqual({ error: 'figma_unavailable' })
+    await expect(resolveIdentity('dev:tester:free', identityEnv({ DB: db, FAKE_PAYMENTS: '1' }), now)).resolves.toEqual({ userId: 'tester', plan: 'free' })
   })
 
   it.each([
@@ -89,7 +93,7 @@ describe('payment identity', () => {
     const db = createTestDatabase()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body }))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(resolveIdentity('private-payment-token', { DB: db, FIGMA_TOKEN: 'private-publisher-token' }, now)).resolves.toEqual({ error: 'figma_unavailable' })
+    await expect(resolveIdentity('private-payment-token', identityEnv({ DB: db, FIGMA_TOKEN: 'private-publisher-token' }), now)).resolves.toEqual({ error: 'figma_unavailable' })
     expect(await db.prepare('SELECT COUNT(*) AS count FROM token_cache').first()).toEqual({ count: 0 })
     expect(await db.prepare('SELECT COUNT(*) AS count FROM users').first()).toEqual({ count: 0 })
     expect(JSON.stringify(log.mock.calls)).not.toContain('private-')

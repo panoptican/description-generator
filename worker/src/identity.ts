@@ -4,8 +4,9 @@ export interface IdentityEnv {
   DB: D1Database
   FIGMA_TOKEN?: string
   FAKE_PAYMENTS?: string
-  allowLookup?: () => Promise<boolean>
-  allowUser?: (userId: string) => Promise<boolean>
+  // Required so a caller cannot skip the limits by forgetting them.
+  allowLookup: () => Promise<boolean>
+  allowUser: (userId: string) => Promise<boolean>
 }
 
 interface Identity { userId: string; plan: Plan }
@@ -67,14 +68,14 @@ export async function resolveIdentity(token: string, env: IdentityEnv, now: numb
     .first<Identity>()
   const identity = fake ?? cached ?? await lookupPayment(token, env)
   if ('error' in identity) return identity
-  if (env.allowUser && !(await env.allowUser(identity.userId))) return { error: 'rate_limited' }
+  if (!(await env.allowUser(identity.userId))) return { error: 'rate_limited' }
   if (!cached) await saveIdentity(env, identity, tokenHash, now)
   return identity
 }
 
 async function lookupPayment(token: string, env: IdentityEnv): Promise<IdentityResult> {
   if (!env.FIGMA_TOKEN) return { error: 'figma_unavailable' }
-  if (env.allowLookup && !(await env.allowLookup())) return { error: 'rate_limited' }
+  if (!(await env.allowLookup())) return { error: 'rate_limited' }
   let response: Response
   try {
     response = await fetch(`https://api.figma.com/v1/payments?plugin_payment_token=${encodeURIComponent(token)}`, {
