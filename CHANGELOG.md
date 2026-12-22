@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- A request the model fails or declines now uses its credits, or one Pro description, even when no description is returned. Busy responses that the plugin retries are still free.
+
 ### Fixed
 
+- The usage count now updates when a failed request uses credits.
 - Usage now refreshes automatically after a temporary service error. If it still can’t load after checkout, choose **Retry usage** to see your allowance while the plugin stays open.
 
 ## Version 4

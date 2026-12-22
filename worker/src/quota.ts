@@ -22,6 +22,13 @@ export class QuotaExceededError extends Error {
   }
 }
 
+// The operation failed after spending allowance. Carries the new count so the plugin can show it.
+export class ChargedFailureError extends Error {
+  constructor(public readonly usage: Usage, public readonly cause: unknown) {
+    super('Charged operation failed')
+  }
+}
+
 function currentPeriod(now: number | Date): string {
   const date = new Date(now instanceof Date ? now.getTime() : now > 1_000_000_000_000 ? now : now * 1000)
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
@@ -96,24 +103,31 @@ WHERE user_id = ?1`)
     .run()
 }
 
-export async function withReservation<T>(db: D1Database, identity: { userId: string; plan: Plan }, limits: Limits, hasImage: boolean, operation: (retainReservation: () => void) => Promise<T>): Promise<{ value: T; usage: Usage }> {
+// Spends allowance for one operation. A failure keeps the charge unless isRefundable says otherwise,
+// so an unexpected or attacker-induced failure can never restore reusable allowance.
+export async function withReservation<T>(db: D1Database, identity: { userId: string; plan: Plan }, limits: Limits, hasImage: boolean, operation: () => Promise<T>, isRefundable: (error: unknown) => boolean): Promise<{ value: T; usage: Usage }> {
   const result = await reserve(db, identity.userId, identity.plan, limits, Date.now(), hasImage)
   if (!result.ok) throw new QuotaExceededError(result.usage, identity.userId, identity.plan === 'free' && hasImage ? 2 : 1)
 
-  let retained = false
+  // Concurrent requests can move the count, so prefer a fresh read. The reserved count is close enough
+  // that a failed read should not discard a description the user already paid for.
+  const latestUsage = () => getUsage(db, identity.userId, identity.plan, limits).catch(() => {
+    console.error(JSON.stringify({ event: 'usage_read_failed', userId: identity.userId }))
+    return result.usage
+  })
+
+  let value: T
   try {
-    const value = await operation(() => { retained = true })
-    const usage = await getUsage(db, identity.userId, identity.plan, limits)
-    return { value, usage }
+    value = await operation()
   } catch (error) {
-    if (!retained) {
-      try {
-        await release(db, result.reservation)
-      } catch {
-        // Do not log database error text, which can include query contents.
-        console.error(JSON.stringify({ event: 'reservation_release_failed', ...result.reservation }))
-      }
+    if (!isRefundable(error)) throw new ChargedFailureError(await latestUsage(), error)
+    try {
+      await release(db, result.reservation)
+    } catch {
+      // Do not log database error text, which can include query contents.
+      console.error(JSON.stringify({ event: 'reservation_release_failed', ...result.reservation }))
     }
     throw error
   }
+  return { value, usage: await latestUsage() }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getUsage, release, reserve, withReservation } from './quota'
+import { ChargedFailureError, getUsage, release, reserve, withReservation } from './quota'
 import { createTestDatabase } from './testing/sqliteD1'
 
 const limits = { freeLifetimeLimit: 1_000, proMonthlyLimit: 5_000 }
@@ -59,21 +59,21 @@ describe('quota', () => {
     expect(await getUsage(db, 'user', 'free', limits, now)).toMatchObject({ used: 1, limit: 2 })
   })
 
-  it('releases only failures before provider dispatch', async () => {
+  it('charges failures unless they are refundable', async () => {
     const db = createTestDatabase()
-    await seed(db, 'dispatch', 'free')
-    const identity = { userId: 'dispatch', plan: 'free' as const }
+    await seed(db, 'outcome', 'free')
+    const identity = { userId: 'outcome', plan: 'free' as const }
+    const busy = new Error('Busy')
+    const run = (failure: Error) => withReservation(db, identity, limits, true, async () => { throw failure }, error => error === busy).catch(error => error)
 
-    await expect(withReservation(db, identity, limits, false, async () => {
-      throw new Error('Failed before dispatch')
-    })).rejects.toThrow('Failed before dispatch')
-    expect((await getUsage(db, 'dispatch', 'free', limits, now)).used).toBe(0)
+    expect(await run(busy)).toBe(busy)
+    expect((await getUsage(db, 'outcome', 'free', limits, now)).used).toBe(0)
 
-    await expect(withReservation(db, identity, limits, false, async retainReservation => {
-      retainReservation()
-      throw new Error('Failed after dispatch')
-    })).rejects.toThrow('Failed after dispatch')
-    expect((await getUsage(db, 'dispatch', 'free', limits, now)).used).toBe(1)
+    const unexpected = new Error('Unexpected')
+    const charged = await run(unexpected)
+    expect(charged).toBeInstanceOf(ChargedFailureError)
+    expect(charged).toMatchObject({ cause: unexpected, usage: { used: 2 } })
+    expect((await getUsage(db, 'outcome', 'free', limits, now)).used).toBe(2)
   })
 
   it('does not allow concurrent reservations past the limit', async () => {

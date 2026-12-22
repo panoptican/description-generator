@@ -59,7 +59,7 @@ You need a Cloudflare account, `wrangler` on your PATH, a Gemini API key from [G
 
 ## Day to day
 
-- Run `npm test -- worker/src` and `npx tsc -p worker/tsconfig.json` after Worker changes. Tests use Node 24's built-in SQLite to execute `schema.sql` and the real D1 queries; only HTTP requests are faked. Reservation failures restore both applicable counters, including across plan changes and month rollover.
+- Run `npm test -- worker/src` and `npx tsc -p worker/tsconfig.json` after Worker changes. Tests use Node 24's built-in SQLite to execute `schema.sql` and the real D1 queries; only HTTP requests are faked. Refunded reservations restore both applicable counters, including across plan changes and month rollover.
 
 - `npm run worker:dev` runs the Worker locally at `http://localhost:8787`. Put `GEMINI_API_KEY=...` and `FAKE_PAYMENTS=1` in `worker/.dev.vars`; fake tokens such as `dev:tester:free` and `dev:tester:pro` work only when this local-only variable is set. Never set `FAKE_PAYMENTS` in production.
 - Apply the local schema before the first request: `wrangler d1 execute description-generator --config worker/wrangler.jsonc --local --file worker/schema.sql`.
@@ -90,7 +90,7 @@ Workers Builds installs dependencies from `package-lock.json` before running the
 
 Free users receive 1,000 lifetime credits per Figma account. Text-only requests use 1 credit and requests with an image use 2, including icon mode when its image export succeeds.
 
-Set the subscription price in Figma Community to $5 per month with a 20% annual discount ($48 per year). The Worker enforces the 5,000-description allowance per Figma account per UTC calendar month. Paid and trial users spend one description per generation, including images, icon names, and individual variants. A request that reaches Gemini spends its reserved allowance even when no description is returned; only failures before provider dispatch restore it.
+Set the subscription price in Figma Community to $5 per month with a 20% annual discount ($48 per year). The Worker enforces the 5,000-description allowance per Figma account per UTC calendar month. Paid and trial users spend one description per generation, including images, icon names, and individual variants. A request sent to Gemini spends its allowance even when no description is returned, because failures can still use model capacity. The one exception is Gemini answering that it is busy (HTTP 429): that restores the allowance, since the plugin retries it automatically. Charged failures return the updated `usage` with the error.
 
 To inspect a user's usage:
 

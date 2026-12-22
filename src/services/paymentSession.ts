@@ -1,5 +1,5 @@
 import { PaymentStatus } from '../types'
-import { fetchUsage, generateDescriptionWithUsage, GenerationInput, QuotaExceededError, TokenError, Usage } from './ai'
+import { fetchUsage, generateDescriptionWithUsage, GenerationInput, TokenError, Usage, UsageError } from './ai'
 
 export type UsageState =
   | { status: 'loading' }
@@ -96,7 +96,7 @@ export function createPaymentSession({ getToken, onChange, readUsage = fetchUsag
             if (current === session) start()
             continue
           }
-          if (error instanceof QuotaExceededError) updateUsage(session, error.usage)
+          if (error instanceof UsageError) updateUsage(session, error.usage)
           throw error
         }
       }

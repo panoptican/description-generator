@@ -133,6 +133,7 @@ describe('generation service', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const response = await worker.fetch(post({ prompt: 'Describe', imageBase64: 'aGVsbG8=' }), env)
     expect(response.status).toBe(502)
+    expect(await response.json()).toMatchObject({ code: 'upstream_error', usage: { plan: 'free', used: 2, limit: 1000 } })
     expect(await env.DB.prepare('SELECT lifetime_count, period_count FROM users WHERE user_id = ?1').bind('tester').first()).toEqual({ lifetime_count: 2, period_count: 1 })
   })
 
@@ -204,7 +205,7 @@ describe('generation service', () => {
 
     fetch.mockResolvedValueOnce(geminiResponse({ candidates: [{ content: { parts: [{}] } }] }))
     expect((await (await worker.fetch(post({ prompt: 'Describe' }), env)).json()).error).toContain('No description')
-    expect(await env.DB.prepare('SELECT lifetime_count, period_count FROM users WHERE user_id = ?1').bind('tester').first()).toEqual({ lifetime_count: 5, period_count: 5 })
+    expect(await env.DB.prepare('SELECT lifetime_count, period_count FROM users WHERE user_id = ?1').bind('tester').first()).toEqual({ lifetime_count: 4, period_count: 4 })
   })
 
   it('returns quota details and blocks retries after a dispatched Gemini failure', async () => {
@@ -245,7 +246,7 @@ describe('generation service', () => {
     expect(prepare.mock.calls.filter(([sql]) => sql.includes('lifetime_count = MAX'))).toHaveLength(0)
   })
 
-  it('retains the reservation when the usage read fails after generation', async () => {
+  it('returns the charged description when the usage read fails after generation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse({ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] })))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const prepare = env.DB.prepare.bind(env.DB)
@@ -254,9 +255,40 @@ describe('generation service', () => {
       return prepare(sql)
     })
     const response = await worker.fetch(post({ prompt: 'Describe' }), env)
-    expect(response.status).toBe(500)
-    expect(await response.json()).toMatchObject({ code: 'service_error' })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ description: 'Done.', usage: { used: 1, limit: 1000 } })
     expect(await env.DB.prepare('SELECT lifetime_count, period_count FROM users WHERE user_id = ?1').bind('tester').first()).toEqual({ lifetime_count: 1, period_count: 1 })
+  })
+
+  it('refunds a busy response so an automatic retry can use the last credits', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const image = { prompt: 'Describe', imageBase64: 'aGVsbG8=' }
+    await env.DB.prepare("INSERT INTO users (user_id, free_limit_override, first_seen_at, updated_at) VALUES ('tester', 2, '', '')").bind().run()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(geminiResponse({}, 429))
+      .mockResolvedValueOnce(geminiResponse({ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] })))
+
+    const busy = await worker.fetch(post(image), env)
+    expect(busy.status).toBe(503)
+    expect(await busy.json()).not.toHaveProperty('usage')
+    const retried = await worker.fetch(post(image), env)
+    expect(await retried.json()).toMatchObject({ description: 'Done.', usage: { used: 2, limit: 2 } })
+  })
+
+  it('logs refund failure once without leaking raw database errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiResponse({}, 429)))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const prepare = env.DB.prepare.bind(env.DB)
+    const queries = vi.spyOn(env.DB, 'prepare').mockImplementation(sql => {
+      if (sql.includes('lifetime_count = MAX')) throw new Error('Sensitive database error')
+      return prepare(sql)
+    })
+    const response = await worker.fetch(post({ prompt: 'Describe' }), env)
+    expect(response.status).toBe(503)
+    expect(queries.mock.calls.filter(([sql]) => sql.includes('lifetime_count = MAX'))).toHaveLength(1)
+    expect(log.mock.calls.filter(([message]) => JSON.parse(message).event === 'reservation_release_failed')).toHaveLength(1)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('Sensitive')
   })
 
   it('retains the reservation when the Gemini dispatch result is unknown', async () => {
