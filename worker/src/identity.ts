@@ -4,17 +4,16 @@ export interface IdentityEnv {
   DB: D1Database
   FIGMA_TOKEN?: string
   FAKE_PAYMENTS?: string
+  // Required so a caller cannot skip the limits by forgetting them.
+  allowLookup: () => Promise<boolean>
+  allowUser: (userId: string) => Promise<boolean>
 }
+
+interface Identity { userId: string; plan: Plan }
 
 export type IdentityResult =
-  | { userId: string; plan: Plan }
-  | { error: 'invalid_token' | 'figma_unavailable' }
-
-interface CachedIdentity {
-  user_id: string
-  plan: Plan
-  expires_at: number
-}
+  | Identity
+  | { error: 'invalid_token' | 'figma_unavailable' | 'rate_limited' }
 
 interface PaymentResponse {
   status?: number
@@ -40,21 +39,17 @@ async function hashToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function upsertUser(env: IdentityEnv, userId: string, plan: Plan, now: number | Date) {
+async function saveIdentity(env: IdentityEnv, { userId, plan }: Identity, tokenHash: string, now: number | Date) {
   const timestamp = isoNow(now)
   await env.DB.prepare('INSERT INTO users (user_id, plan, first_seen_at, updated_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, updated_at = excluded.updated_at')
     .bind(userId, plan, timestamp)
     .run()
-}
-
-async function saveIdentity(env: IdentityEnv, userId: string, plan: Plan, tokenHash: string, now: number | Date) {
   await env.DB.prepare('INSERT INTO token_cache (token_hash, user_id, plan, expires_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(token_hash) DO UPDATE SET user_id = excluded.user_id, plan = excluded.plan, expires_at = excluded.expires_at')
     .bind(tokenHash, userId, plan, nowSeconds(now) + 600)
     .run()
-  await upsertUser(env, userId, plan, now)
 }
 
-function fakeIdentity(token: string, env: IdentityEnv): { userId: string; plan: Plan } | null {
+function fakeIdentity(token: string, env: IdentityEnv): Identity | null {
   if (!env.FAKE_PAYMENTS) return null
   const match = /^dev:([^:]+):(free|pro)$/.exec(token)
   if (!match) return null
@@ -62,23 +57,25 @@ function fakeIdentity(token: string, env: IdentityEnv): { userId: string; plan: 
 }
 
 export async function resolveIdentity(token: string, env: IdentityEnv, now: number | Date = Date.now()): Promise<IdentityResult> {
-  const fake = fakeIdentity(token, env)
-  if (fake) {
-    await saveIdentity(env, fake.userId, fake.plan, await hashToken(token), now)
-    return fake
-  }
-
   if (!token) return { error: 'invalid_token' }
   const tokenHash = await hashToken(token)
-  const cached = await env.DB.prepare('SELECT user_id, plan, expires_at FROM token_cache WHERE token_hash = ?1')
-    .bind(tokenHash)
-    .first<CachedIdentity>()
-  if (cached && cached.expires_at > nowSeconds(now)) {
-    await upsertUser(env, cached.user_id, cached.plan, now)
-    return { userId: cached.user_id, plan: cached.plan }
-  }
+  const fake = fakeIdentity(token, env)
+  // A cache hit must have a user row so quota can be reserved without another upsert.
+  const cached = fake ? null : await env.DB.prepare(`SELECT t.user_id AS userId, t.plan
+    FROM token_cache t JOIN users u ON u.user_id = t.user_id
+    WHERE t.token_hash = ?1 AND t.expires_at > ?2`)
+    .bind(tokenHash, nowSeconds(now))
+    .first<Identity>()
+  const identity = fake ?? cached ?? await lookupPayment(token, env)
+  if ('error' in identity) return identity
+  if (!(await env.allowUser(identity.userId))) return { error: 'rate_limited' }
+  if (!cached) await saveIdentity(env, identity, tokenHash, now)
+  return identity
+}
 
+async function lookupPayment(token: string, env: IdentityEnv): Promise<IdentityResult> {
   if (!env.FIGMA_TOKEN) return { error: 'figma_unavailable' }
+  if (!(await env.allowLookup())) return { error: 'rate_limited' }
   let response: Response
   try {
     response = await fetch(`https://api.figma.com/v1/payments?plugin_payment_token=${encodeURIComponent(token)}`, {
@@ -88,8 +85,9 @@ export async function resolveIdentity(token: string, env: IdentityEnv, now: numb
     return { error: 'figma_unavailable' }
   }
 
+  if (response.status === 408 || response.status === 429) return { error: 'figma_unavailable' }
   if (response.status >= 400 && response.status < 500) return { error: 'invalid_token' }
-  if (response.status >= 500 || !response.ok) return { error: 'figma_unavailable' }
+  if (!response.ok) return { error: 'figma_unavailable' }
 
   let body: PaymentResponse | null
   try {
@@ -106,6 +104,5 @@ export async function resolveIdentity(token: string, env: IdentityEnv, now: numb
   const paymentStatus = payment.payment_status?.type || payment.payment_status?.status
   if (paymentStatus !== 'PAID' && paymentStatus !== 'TRIAL' && paymentStatus !== 'UNPAID') return { error: 'figma_unavailable' }
   const plan: Plan = paymentStatus === 'PAID' || paymentStatus === 'TRIAL' ? 'pro' : 'free'
-  await saveIdentity(env, payment.user_id, plan, tokenHash, now)
   return { userId: payment.user_id, plan }
 }

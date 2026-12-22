@@ -23,14 +23,37 @@ function geminiResponse(data: unknown, status = 200) {
   return { ok: status < 400, status, json: async () => data }
 }
 
+function figmaPaymentResponse() {
+  return Response.json({ status: 200, error: false, meta: {
+    user_id: 'envelope-user', resource_id: '1678669904810665842', resource_type: 'PLUGIN',
+    payment_status: { status: 'UNPAID' },
+  } })
+}
+
+function paymentRequest(path: string, paymentToken: string, ip = '203.0.113.9') {
+  return new Request(`https://service.test/${path}`, {
+    method: 'POST',
+    headers: { 'cf-connecting-ip': ip },
+    body: JSON.stringify({ paymentToken, prompt: 'Describe' })
+  })
+}
+
+function perKeyLimit(max: number) {
+  const counts = new Map<string, number>()
+  return {
+    async limit({ key }: { key: string }) {
+      const count = (counts.get(key) ?? 0) + 1
+      counts.set(key, count)
+      return { success: count <= max }
+    }
+  }
+}
+
 describe('generation service', () => {
   it('reads usage and generates through the real Figma payment response envelope', async () => {
     const liveShapeEnv = { DB: createTestDatabase(), FIGMA_TOKEN: 'publisher-token', GEMINI_API_KEY: 'secret' }
     const fetch = vi.fn()
-      .mockResolvedValueOnce(geminiResponse({ status: 200, error: false, meta: {
-        user_id: 'envelope-user', resource_id: '1678669904810665842', resource_type: 'PLUGIN',
-        payment_status: { status: 'UNPAID' },
-      } }))
+      .mockResolvedValueOnce(figmaPaymentResponse())
       .mockResolvedValueOnce(geminiResponse({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Displays an action.' }] } }] }))
     vi.stubGlobal('fetch', fetch)
     vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -170,14 +193,149 @@ describe('generation service', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('applies the per-IP rate limit before parsing', async () => {
+  it.each(['usage', 'generate'])('checks the IP limit before reading the /%s body', async (path) => {
+    const request = new Request(`https://service.test/${path}`, { method: 'POST', body: 'not json' })
+    const response = await worker.fetch(request, { ...env, PREAUTH_LIMIT: perKeyLimit(0) })
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('10')
+    expect(request.bodyUsed).toBe(false)
+  })
+
+  it.each(['PREAUTH_LIMIT', 'PAYMENT_LOOKUP_LIMIT'])('shares %s across routes and stops invalid tokens from reaching Figma', async (binding) => {
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 403 })
+    vi.stubGlobal('fetch', fetch)
+    const limit = vi.fn()
+    const limitedEnv = { ...env, FIGMA_TOKEN: 'publisher-token', [binding]: perKeyLimit(2), GENERATE_LIMIT: { limit } }
+
+    const statuses = []
+    for (const [i, path] of ['usage', 'generate', 'usage', 'generate'].entries()) {
+      const response = await worker.fetch(paymentRequest(path, `invalid-${i}`), limitedEnv)
+      statuses.push(response.status)
+    }
+    expect(statuses).toEqual([401, 401, 429, 429])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    const other = await worker.fetch(paymentRequest('usage', 'invalid-4', '203.0.113.10'), limitedEnv)
+    expect(other.status).toBe(401)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['2001:db8:1:1::1', '2001:0db8:0001:0001:ffff:0:0:2', 'ip:2001:db8:1:1::/64', '2001:db8:1:2::1'],
+    ['2001:db8::1', '2001:db8:0:0:5::', 'ip:2001:db8:0:0::/64', '2001:db8:0:1::1'],
+    ['203.0.113.9', '203.0.113.9', 'ip:203.0.113.9', '203.0.113.10'],
+  ])('groups IP limits by IPv4 address or IPv6 /64: %s', async (first, same, key, other) => {
+    const preauth = vi.fn().mockResolvedValue({ success: true })
+    const lookup = vi.fn().mockResolvedValue({ success: false })
+    const limitedEnv = { ...env, FIGMA_TOKEN: 'publisher-token', PREAUTH_LIMIT: { limit: preauth }, PAYMENT_LOOKUP_LIMIT: { limit: lookup } }
+    for (const ip of [first, same, other]) await worker.fetch(paymentRequest('usage', 'token', ip), limitedEnv)
+
+    const keys = preauth.mock.calls.map(([options]) => options.key)
+    expect(keys.slice(0, 2)).toEqual([key, key])
+    expect(keys[2]).not.toBe(key)
+    expect(lookup.mock.calls).toEqual(preauth.mock.calls)
+  })
+
+  it('lets cached users continue when the IP has exhausted its Figma lookups', async () => {
+    const fetch = vi.fn(async () => figmaPaymentResponse())
+    vi.stubGlobal('fetch', fetch)
+    const limitedEnv = { ...env, FIGMA_TOKEN: 'publisher-token', PAYMENT_LOOKUP_LIMIT: perKeyLimit(1) }
+    expect((await worker.fetch(paymentRequest('usage', 'cached'), limitedEnv)).status).toBe(200)
+    const blocked = await worker.fetch(paymentRequest('generate', 'new'), limitedEnv)
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('Retry-After')).toBe('10')
+    expect((await worker.fetch(paymentRequest('usage', 'cached'), limitedEnv)).status).toBe(200)
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('denies both cached and newly verified tokens for the same user before any D1 writes', async () => {
+    const fetch = vi.fn(async () => figmaPaymentResponse())
+    vi.stubGlobal('fetch', fetch)
+    const limitedEnv = { ...env, FIGMA_TOKEN: 'publisher-token', GENERATE_LIMIT: perKeyLimit(1) }
+    expect((await worker.fetch(paymentRequest('usage', 'cached'), limitedEnv)).status).toBe(200)
+    const changes = () => env.DB.prepare('SELECT total_changes() AS count').first()
+    const before = await changes()
+    expect((await worker.fetch(paymentRequest('generate', 'cached'), limitedEnv)).status).toBe(429)
+    expect((await worker.fetch(paymentRequest('usage', 'renewed', '203.0.113.10'), limitedEnv)).status).toBe(429)
+    expect(await changes()).toEqual(before)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([408, 429])('returns retryable 503 when Figma responds with %s', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
+    const response = await worker.fetch(paymentRequest('usage', 'token'), { ...env, FIGMA_TOKEN: 'publisher-token' })
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('10')
+    expect(await response.json()).toMatchObject({ code: 'figma_unavailable' })
+  })
+
+  it('keeps malformed requests out of authenticated rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+    const invalidUsage = new Request('https://service.test/usage', {
+      method: 'POST',
+      body: JSON.stringify({})
+    })
+
+    expect((await worker.fetch(post('not json'), limitedEnv)).status).toBe(400)
+    expect((await worker.fetch(post({ prompt: 'Describe', paymentToken: undefined }), limitedEnv)).status).toBe(400)
+    expect((await worker.fetch(invalidUsage, limitedEnv)).status).toBe(400)
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('keeps invalid tokens out of authenticated rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) })
+    vi.stubGlobal('fetch', fetch)
+
+    const response = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'invalid-token' }), {
+      ...env,
+      FAKE_PAYMENTS: undefined,
+      FIGMA_TOKEN: 'publisher-token',
+      GENERATE_LIMIT: { limit }
+    })
+
+    expect(response.status).toBe(401)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('gives authenticated users on one address independent rate-limit buckets', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: true })
+    const fetch = vi.fn().mockResolvedValue(geminiResponse({ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }))
+    vi.stubGlobal('fetch', fetch)
+    const headers = { 'cf-connecting-ip': '203.0.113.9' }
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+
+    const first = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:first:free' }, headers), limitedEnv)
+    const second = await worker.fetch(post({ prompt: 'Describe', paymentToken: 'dev:second:free' }, headers), limitedEnv)
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(limit).toHaveBeenNthCalledWith(1, { key: 'user:first' })
+    expect(limit).toHaveBeenNthCalledWith(2, { key: 'user:second' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies rate-limit denials after authentication and before protected work', async () => {
     const limit = vi.fn().mockResolvedValue({ success: false })
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const response = await worker.fetch(post({ prompt: 'Describe' }, { 'cf-connecting-ip': '203.0.113.9' }), { ...env, GENERATE_LIMIT: { limit } })
-    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.9' })
-    expect(response.status).toBe(429)
-    expect(response.headers.get('Retry-After')).toBe('10')
+    const limitedEnv = { ...env, GENERATE_LIMIT: { limit } }
+
+    const generated = await worker.fetch(post({ prompt: 'Describe' }, { 'cf-connecting-ip': '203.0.113.9' }), limitedEnv)
+    const usage = await worker.fetch(new Request('https://service.test/usage', {
+      method: 'POST',
+      body: JSON.stringify({ paymentToken: 'dev:usage:free' })
+    }), limitedEnv)
+
+    expect(limit).toHaveBeenNthCalledWith(1, { key: 'user:tester' })
+    expect(limit).toHaveBeenNthCalledWith(2, { key: 'user:usage' })
+    expect(generated.status).toBe(429)
+    expect(usage.status).toBe(429)
+    expect(generated.headers.get('Retry-After')).toBe('10')
+    expect(usage.headers.get('Retry-After')).toBe('10')
+    expect(await env.DB.prepare('SELECT total_changes() AS count').first()).toEqual({ count: 0 })
     expect(fetch).not.toHaveBeenCalled()
   })
 

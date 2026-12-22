@@ -22,7 +22,7 @@ The plugin connects only to the service host listed in its manifest. The service
 
 The service does not store prompts, images, or generated descriptions. To enforce the free and Pro limits, it stores your Figma user ID, plan, lifetime and monthly counts, and first-seen and update timestamps in Cloudflare D1. The service receives identity and payment status from Figma's payments API; Figma handles payment details and the plugin never sees card data. A short-lived cache stores only a SHA-256 hash of the Figma payment token.
 
-The service records token counts of each successful request for cost monitoring, and Cloudflare records standard request metadata such as the requesting network address, which the service also uses to limit how many requests one address can make per minute. These logs are held by Cloudflare for a short period.
+The service records token counts of each successful request for cost monitoring, and Cloudflare records standard request metadata such as the requesting network address, which the service also uses to limit how many requests one address can make per minute. Requests are also limited per Figma user ID. These logs are held by Cloudflare for a short period.
 
 Google processes each request under the Gemini API terms for paid use, which state that prompts are not used to improve Google's models. The publisher does not control Google's or Cloudflare's retention periods or processing locations; consult their policies for current details.
 

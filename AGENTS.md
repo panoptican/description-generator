@@ -33,7 +33,7 @@ src/
 ├── components/      # Preact UI components
 └── services/ai.ts   # Prompt building and the generation service client
 worker/
-├── wrangler.jsonc   # Worker config, D1, limits, and per-IP rate limit
+├── wrangler.jsonc   # Worker config, D1, limits, and per-IP and per-user rate limits
 ├── schema.sql       # D1 users and token-cache tables
 └── src/             # Identity, quota, Gemini adapter, routing, and SQLite test adapter
 build/               # Generated plugin bundle (git-ignored)
