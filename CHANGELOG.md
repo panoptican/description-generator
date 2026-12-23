@@ -1,15 +1,16 @@
 # Changelog
 
-## Unreleased
+## Version 5
 
 ### Changed
 
-- A request the model fails or declines now uses its credits, or one Pro description, even when no description is returned. Busy responses that the plugin retries are still free.
+- Failed or declined requests now use credits (or one description on Pro), even when you don’t get a description back. If the service is busy, the plugin tries again and those extra attempts are free.
 
 ### Fixed
 
-- The usage count now updates when a failed request uses credits.
-- Usage now refreshes automatically after a temporary service error. If it still can’t load after checkout, choose **Retry usage** to see your allowance while the plugin stays open.
+- The usage count now updates right away when a failed request uses credits.
+- The usage count now recovers by itself after a temporary service error. If it still can’t load, choose **Retry usage**.
+- People on the same network no longer share a single limit of 60 requests per minute. Each person now has their own.
 
 ## Version 4
 
