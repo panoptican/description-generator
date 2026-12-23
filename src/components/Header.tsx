@@ -131,7 +131,8 @@ export function Header({
     cursor: usageAction ? 'pointer' : 'default'
   }
   const usageContent = (
-    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{usageLabel}</span>
+    // The UI library sets `cursor: default` on spans, which would hide the button's pointer.
+    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'inherit' }}>{usageLabel}</span>
   )
 
   return (

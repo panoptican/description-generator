@@ -10,6 +10,7 @@
 
 - The usage count now updates right away when a failed request uses credits.
 - The usage count now recovers by itself after a temporary service error. If it still can’t load, choose **Retry usage**.
+- The usage count now shows the pointer cursor when you can click it to upgrade.
 - People on the same network no longer share a single limit of 60 requests per minute. Each person now has their own.
 
 ## Version 4
