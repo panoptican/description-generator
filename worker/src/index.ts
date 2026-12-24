@@ -101,6 +101,7 @@ async function authenticate(token: string, env: Env, ipKey: string) {
   if (!('error' in result)) return { identity: result, db: env.DB }
   if (result.error === 'rate_limited') return rateLimited()
   if (result.error === 'invalid_token') return error('Your Figma session could not be verified. Reopen the plugin and try again.', 401, 'invalid_token')
+  if (result.error === 'resource_mismatch') return error('This Figma payment could not be verified for Description Generator. Reopen the plugin and try again.', 403, 'resource_mismatch')
   return error('The generation service could not reach Figma. Try again in a moment.', 503, 'figma_unavailable', { 'Retry-After': String(RETRY_AFTER_SECONDS) })
 }
 

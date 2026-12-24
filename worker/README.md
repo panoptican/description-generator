@@ -86,6 +86,7 @@ Workers Builds installs dependencies from `package-lock.json` before running the
   - `PAYMENT_LOOKUP_LIMIT` allows 60 fresh Figma checks per IP per minute to leave room for other networks under [Figma's 300 checks per minute](https://developers.figma.com/docs/rest-api/payments-endpoints/). Cached tokens skip this limit. Invalid tokens still use it up, so heavy abuse from a shared address can block new or expired tokens there until it stops.
   - `GENERATE_LIMIT` allows 60 requests per verified Figma user per minute. Invalid tokens never count toward it. The Worker checks this limit before writing to D1 or calling Gemini.
 - The Worker returns 429 when a local limit is reached. A 408 or 429 from Figma becomes a 503 so the plugin can retry the same token. Both responses include `Retry-After`.
+- Every payment must be for this plugin. The Worker compares the resource type and ID in Figma's response with `FIGMA_PLUGIN_ID` in `worker/src/constants.ts`, which a test keeps equal to the ID in `package.json`. A payment for anything else gets a 403 (`resource_mismatch`), and the plugin does not retry it. If you publish your own copy, change both IDs.
 - Prompts are capped at 24,000 characters and images at 6 MB of base64. Output is capped at 256 tokens.
 - Set a budget alert on the Google Cloud project that owns the key so a surprise never runs unnoticed.
 - The endpoint is public by design because the plugin runs in a sandboxed iframe with no origin to check. If abuse shows up in the logs, adjust the relevant limit in `worker/wrangler.jsonc` and redeploy.

@@ -1,3 +1,4 @@
+import { FIGMA_PLUGIN_ID } from './constants'
 import { D1Database, Plan } from './types'
 
 export interface IdentityEnv {
@@ -13,15 +14,23 @@ interface Identity { userId: string; plan: Plan }
 
 export type IdentityResult =
   | Identity
-  | { error: 'invalid_token' | 'figma_unavailable' | 'rate_limited' }
+  | { error: 'invalid_token' | 'resource_mismatch' | 'figma_unavailable' | 'rate_limited' }
 
 interface PaymentResponse {
   status?: number
   error?: boolean
   meta?: {
     user_id?: string
+    resource_id?: string
+    resource_type?: string
     payment_status?: { type?: string; status?: string }
   }
+}
+
+const TOKEN_CACHE_NAMESPACE = `figma-plugin:${FIGMA_PLUGIN_ID}:resource-bound-v1`
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== ''
 }
 
 function nowSeconds(now: number | Date): number {
@@ -34,7 +43,8 @@ function isoNow(now: number | Date): string {
 }
 
 async function hashToken(token: string): Promise<string> {
-  const bytes = new TextEncoder().encode(token)
+  // The namespace makes cache entries saved before the plugin check unreachable.
+  const bytes = new TextEncoder().encode(`${TOKEN_CACHE_NAMESPACE}\0${token}`)
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -97,12 +107,17 @@ async function lookupPayment(token: string, env: IdentityEnv): Promise<IdentityR
   }
   // The REST API wraps PaymentInformation in meta, unlike the plugin Payments API.
   const payment = body?.meta
-  if (body?.error !== false || body.status !== 200 || typeof payment?.user_id !== 'string' || !payment.user_id.trim()) {
+  if (body?.error !== false || body.status !== 200 || !isText(payment?.user_id) || !isText(payment.resource_id) || !isText(payment.resource_type)) {
     console.error(JSON.stringify({ event: 'figma_identity_error', reason: 'invalid_response' }))
     return { error: 'figma_unavailable' }
   }
   const paymentStatus = payment.payment_status?.type || payment.payment_status?.status
   if (paymentStatus !== 'PAID' && paymentStatus !== 'TRIAL' && paymentStatus !== 'UNPAID') return { error: 'figma_unavailable' }
+  // A paid status alone does not say what was paid for. Figma returns the resource so callers can check it.
+  if (payment.resource_type !== 'PLUGIN' || payment.resource_id !== FIGMA_PLUGIN_ID) {
+    console.error(JSON.stringify({ event: 'figma_identity_error', reason: 'resource_mismatch' }))
+    return { error: 'resource_mismatch' }
+  }
   const plan: Plan = paymentStatus === 'PAID' || paymentStatus === 'TRIAL' ? 'pro' : 'free'
   return { userId: payment.user_id, plan }
 }
