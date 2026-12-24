@@ -339,6 +339,16 @@ describe('generateDescription', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    { operation: 'usage', request: () => fetchUsage('other-plugin-token') },
+    { operation: 'generation', request: () => generateDescription({ componentName: 'Button', componentType: 'COMPONENT', properties: [], paymentToken: 'other-plugin-token' }) },
+  ])('fails $operation without retrying when the payment is for another plugin', async ({ request }) => {
+    const fetch = vi.fn().mockResolvedValue(serviceResponse({ error: 'This Figma payment could not be verified for Description Generator.', code: 'resource_mismatch' }, 403))
+    vi.stubGlobal('fetch', fetch)
+    await expect(request()).rejects.toThrow('could not be verified for Description Generator')
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
   it('posts payment tokens to the derived usage endpoint', async () => {
     const fetch = vi.fn().mockResolvedValue(serviceResponse({ usage: { plan: 'pro', used: 1_204, limit: 5_000, period: '2026-09', resetsAt: '2026-10-01T00:00:00.000Z' } }))
     vi.stubGlobal('fetch', fetch)

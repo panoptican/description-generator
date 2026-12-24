@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from './index'
-import { GEMINI_MODEL, MAX_IMAGE_CHARS, MAX_PROMPT_CHARS } from './constants'
+import { FIGMA_PLUGIN_ID, GEMINI_MODEL, MAX_IMAGE_CHARS, MAX_PROMPT_CHARS } from './constants'
 import { createTestDatabase } from './testing/sqliteD1'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -23,10 +23,10 @@ function geminiResponse(data: unknown, status = 200) {
   return { ok: status < 400, status, json: async () => data }
 }
 
-function figmaPaymentResponse() {
+function figmaPaymentResponse(resource = { resource_id: FIGMA_PLUGIN_ID, resource_type: 'PLUGIN' }, status = 'UNPAID') {
   return Response.json({ status: 200, error: false, meta: {
-    user_id: 'envelope-user', resource_id: '1678669904810665842', resource_type: 'PLUGIN',
-    payment_status: { status: 'UNPAID' },
+    user_id: 'envelope-user', ...resource,
+    payment_status: { status },
   } })
 }
 
@@ -68,6 +68,28 @@ describe('generation service', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch.mock.calls[0][0]).toContain('api.figma.com/v1/payments?')
     expect(fetch.mock.calls[1][0]).toContain('generativelanguage.googleapis.com/')
+  })
+
+  it.each([
+    { path: 'usage', label: 'another plugin', resource: { resource_id: '9999999999999999999', resource_type: 'PLUGIN' } },
+    { path: 'generate', label: 'another plugin', resource: { resource_id: '9999999999999999999', resource_type: 'PLUGIN' } },
+    { path: 'usage', label: 'a widget', resource: { resource_id: FIGMA_PLUGIN_ID, resource_type: 'WIDGET' } },
+    { path: 'generate', label: 'a widget', resource: { resource_id: FIGMA_PLUGIN_ID, resource_type: 'WIDGET' } },
+  ])('returns 403 from $path for a payment to $label without side effects', async ({ path, resource }) => {
+    const fetch = vi.fn(async () => figmaPaymentResponse(resource, 'PAID'))
+    vi.stubGlobal('fetch', fetch)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const limit = vi.fn()
+
+    const response = await worker.fetch(paymentRequest(path, 'private-token'), { ...env, FIGMA_TOKEN: 'publisher-token', GENERATE_LIMIT: { limit } })
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('could not be verified for Description Generator'), code: 'resource_mismatch' })
+    expect(response.headers.has('Retry-After')).toBe(false)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(limit).not.toHaveBeenCalled()
+    expect(await env.DB.prepare('SELECT total_changes() AS count').first()).toEqual({ count: 0 })
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/private-token|envelope-user/)
   })
 
   it('answers preflight with permissive CORS for the null plugin origin', async () => {
