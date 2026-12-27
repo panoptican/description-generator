@@ -21,7 +21,7 @@ Use **Fill** to generate only the missing descriptions. To rewrite existing desc
 
 When you generate, the plugin’s service sends your prompt and component details to Google Gemini. You can write your own instructions under **Settings → Prompts** and include a component image for visual context. Icon mode tries to include an image automatically. The service keeps no copy of prompts, images, or descriptions. [Privacy policy](PRIVACY.md)
 
-The free plan gives each Figma user 1,000 lifetime credits. A text-only request uses one credit, and a request with an image uses two. The planned Pro subscription is $5/month or $48/year for 5,000 descriptions per UTC calendar month. The default seven-day trial uses the same allowance.
+The free plan gives each Figma user 1,000 lifetime credits. A text-only request uses one credit, and a request with an image uses two. The Pro subscription is $5/month or $48/year for 5,000 descriptions per UTC calendar month. The default seven-day trial uses the same allowance.
 
 ## Troubleshooting and support
 
