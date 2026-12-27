@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 5
+## Version 6 — 2026-12-23
 
 ### Changed
 
@@ -13,7 +13,13 @@
 - The usage count now shows the pointer cursor when you can click it to upgrade.
 - People on the same network no longer share a single limit of 60 requests per minute. Each person now has their own.
 
-## Version 4
+## Version 5 — 2026-12-10
+
+### Fixed
+
+- After checkout, the plugin now retries loading your usage if the service is temporarily unavailable. If it still can’t load, choose **Retry usage** without reopening the plugin.
+
+## Version 4 — 2026-12-10
 
 ### Added
 
@@ -39,3 +45,13 @@
 
 - Icon mode can now be turned back on after being disabled for a detected icon.
 - Failed image generations restore the full two-credit reservation.
+
+## Version 2 — 2026-09-10
+
+### Changed
+
+- Switch to publisher managed workflow.
+
+## Version 1 — 2026-09-07
+
+- Initial release.
